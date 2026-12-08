@@ -1,10 +1,10 @@
 # Vikram Seenivasan — AI Product Manager portfolio
 
-One-page portfolio with a live 3D sphere field, five project case studies, demo videos and an AI twin.
+One-page portfolio with a live 3D sphere field, eight project case studies, demo videos and an AI twin.
 
 ```
 index.html                     the whole site (HTML, CSS, JS in one file)
-assets/videos/                 project demo videos (p01–p05)
+assets/videos/                 project demo videos (p01–p08)
 assets/Vikram-Seenivasan-Resume.pdf
 ai-twin-worker/                Cloudflare Worker that powers the AI twin (optional)
 .nojekyll                      tells GitHub Pages to serve files as-is

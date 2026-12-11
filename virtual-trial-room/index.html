@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -88,7 +88,6 @@ setTimeout(function () {
   <div class="mid">
     <div class="seg lg" id="view" role="group" aria-label="View"><button data-v="room" aria-pressed="true">Clinic</button><button data-v="xray">Inside the body</button></div>
   </div>
-  <div class="live"><i></i>Live</div>
   <button class="ib" id="helpBtn" aria-label="Help and shortcuts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
 </header>
 
@@ -172,13 +171,16 @@ details.more .list{border-top:.5px solid var(--hair);border-radius:0}
       <div class="seg prof" id="prof" role="group" aria-label="Participant" style="width:100%"><button data-v="child">Child, 11</button><button data-v="adult" aria-pressed="true">Adult, 40</button><button data-v="older">Older, 70</button></div>
       <div class="seg" id="arm" role="group" aria-label="Randomized arm" style="width:100%"><button data-v="drug" aria-pressed="true">Study drug</button><button data-v="placebo">Placebo</button></div>
     </div>
-    <div class="sect"><h3>Today's scenario</h3>
+    <div class="sect"><h3>Scenario</h3>
       <div class="chips" id="presets" role="group" aria-label="Scenario presets"></div>
-      <p class="foot" id="presetNote">A typical day with three meals and an afternoon walk.</p>
+      <p class="foot" id="presetNote"></p>
     </div>
-    <div id="scen" style="display:contents"></div>
-    <button class="link" id="reset">Restore protocol defaults</button>
-    <p class="foot" style="margin:0 4px">Simplified physiology for a portfolio concept, not a validated clinical simulator. A concept by Vikram Seenivasan · © 2026<br>Anatomy: BodyParts3D © DBCLS, and liver from the HuBMAP Human Reference Atlas (Browne et al.), both CC BY 4.0. Simplified, lungs rebuilt from the ribcage, and fitted to each participant.</p>
+    <div class="sect"><h3>Make it happen now</h3>
+      <div class="chips now"><button class="pill" id="ev0"></button><button class="pill" id="ev1"></button></div>
+    </div>
+    <details class="more custom" id="customize"><summary>Customize the day</summary>
+      <div class="cbody"><div id="scen" style="display:contents"></div><button class="link" id="reset">Restore protocol defaults</button></div>
+    </details>
   </div>
 
   <style>
@@ -217,13 +219,11 @@ details.more .list{border-top:.5px solid var(--hair);border-radius:0}
       <div class="cmp">
         <div class="arm"><span>Study drug</span><div class="t"><i id="barA" style="background:var(--blue)"></i></div><b class="num" id="tirA">–</b></div>
         <div class="arm"><span>Placebo</span><div class="t"><i id="barB" style="background:var(--plac)"></i></div><b class="num" id="tirB">–</b></div>
-        <svg id="dots" role="img" aria-label="Each participant's time in range"></svg>
         <div class="delta"><b class="num" id="diff">–</b><span id="diffText">points more time in range with the drug</span></div>
       </div>
-      <p class="foot">Each dot is one virtual participant. <span id="epFoot"></span></p>
     </div>
-    <div class="sect"><h3>Who benefits</h3><div class="cmp" id="subg"></div></div>
-    <details class="more kv"><summary>Statistics</summary>
+    <details class="more kv"><summary>Details</summary>
+      <div class="dbody"><svg id="dots" role="img" aria-label="Each participant's result"></svg><p class="foot">Each dot is one virtual participant. <span id="epFoot"></span></p><h3 class="dh">Who benefits</h3><div class="cmp" id="subg"></div><h3 class="dh">Statistics</h3></div>
       <div class="list">
         <div class="row"><span class="k">Likely benefit range<small>95% confidence interval</small></span><span class="v num" id="ci">–</span></div>
         <div class="row"><span class="k">Could it be chance?<small>p-value</small></span><span class="v num" id="pv">–</span></div>
@@ -264,19 +264,48 @@ details.more .list{border-top:.5px solid var(--hair);border-radius:0}
 </style>
 <nav class="cams glass" id="cam" aria-label="Camera"><button data-v="wide">Room</button><button data-v="patient" aria-pressed="true">Patient</button><button data-v="close">Devices</button><button data-v="body">Torso</button></nav>
 <section class="dock glass" aria-label="Simulated day">
-  <div class="ctrl">
-    <button class="play" id="play" aria-label="Pause"><svg id="pi" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></svg></button>
-    <div class="time num" id="clock">07:00<small>Simulated day</small></div>
-    <div class="seg" id="speed" role="group" aria-label="Playback speed"><button data-v="2">1×</button><button data-v="10" aria-pressed="true">5×</button><button data-v="40">20×</button></div>
-    <button class="pill" id="ev0"></button>
-    <button class="pill" id="ev1"></button>
-    <div class="leg" id="legend"></div>
-  </div>
-  <canvas id="chart" aria-label="Glucose and insulin across the day. Drag to move through time."></canvas>
+  <button class="play" id="play" aria-label="Pause"><svg id="pi" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></svg></button>
+  <div class="tcol"><div class="time num" id="clock">07:00<small>Simulated day</small></div>
+    <div class="seg sm" id="speed" role="group" aria-label="Playback speed"><button data-v="2">1×</button><button data-v="10" aria-pressed="true">5×</button><button data-v="40">20×</button></div></div>
+  <canvas id="chart" aria-label="The participant's day. Drag to move through time."></canvas>
+  <div class="leg" id="legend" hidden></div>
 </section>
 <div class="toast glass" id="toast" role="status"><span id="toastMsg"></span><button id="undo" hidden>Undo</button></div>
 
 <style>
+/* Clean layout: fewer surfaces, one job per panel */
+:root{--glass:light-dark(rgba(255,255,255,.86),rgba(28,28,30,.86));--sh:0 8px 30px rgba(0,0,0,.08),0 1px 2px rgba(0,0,0,.05)}
+.bar{top:16px;left:16px;right:16px;height:52px}
+#trialDrug{display:none}.trial{grid-template-columns:auto 12px}.trial .chev{grid-row:1}
+.hud{top:84px;left:16px;width:220px;padding:14px 16px 14px;border-radius:18px}
+.hud .mini{display:none}
+.gv b{font-size:48px}.gv em{font-size:24px}
+.insp{top:84px;right:16px;bottom:16px;width:320px;border-radius:18px}
+.pane{gap:20px;padding:6px 16px 20px}
+.sect>h3,.dh{margin:0 2px;font-size:12px;font-weight:600;color:var(--sub);text-transform:none}
+.sect>.foot{margin:0 2px}
+.chips button{height:30px;font-size:13px}
+.chips.now .pill{height:30px;border-radius:15px;background:var(--solid);box-shadow:inset 0 0 0 .5px var(--hair)}
+details.custom{background:none;border-radius:0;border-top:.5px solid var(--hair)}
+details.custom>summary{padding:0 2px;font-weight:600}
+.cbody{display:flex;flex-direction:column;gap:16px;padding-top:6px}
+.dbody{display:flex;flex-direction:column;gap:8px;padding:4px 14px 12px}
+.dbody .cmp{padding:4px 0;background:none}
+.dh{margin-top:6px}
+#dots{height:54px}
+.cams{display:none}
+.dock .leg{display:none}
+.hud .who{display:none}
+.insp{bottom:auto;max-height:calc(100vh - 100px)}
+.pane{flex:0 1 auto}
+.dock{left:16px;right:352px;bottom:16px;border-radius:18px;padding:10px 16px 10px 12px;display:flex;align-items:center;gap:14px}
+.tcol{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.time{font-size:20px;line-height:1}.time small{display:none}
+.seg.sm button{height:22px;padding:0 8px;font-size:11px}
+#chart{flex:1;height:64px;margin:0}
+.toast{bottom:112px;transform:translate(calc(-50% - 168px),12px)}.toast.on{transform:translate(calc(-50% - 168px),0)}
+.chip{padding:6px 10px;font-size:12px;border-radius:10px}.chip small{font-size:10.5px}
+@media(max-width:900px){.dock{flex-wrap:wrap}#chart{flex-basis:100%}}
 dialog{border:0;border-radius:20px;padding:0;width:min(520px,92vw);background:var(--solid);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.3)}
 dialog::backdrop{background:rgba(0,0,0,.25);backdrop-filter:blur(4px)}
 dialog .in{padding:22px 24px 20px}
@@ -704,17 +733,17 @@ function drawChartBase() {
   base = document.createElement('canvas'); base.width = chart.width; base.height = chart.height;
   const c = base.getContext('2d'); c.scale(dpr, dpr);
   const sub = css('--ter'), blue = css('--blue'), S = spec;
-  const Lm = 30, R = 4, top = 4, gh = H - 46, x = (m) => Lm + m / 1440 * (W - Lm - R), y = (g) => top + gh - (Math.max(S.lo, Math.min(S.hi, g)) - S.lo) / (S.hi - S.lo) * gh;
+  const Lm = 26, R = 4, top = 4, gh = H - 20, x = (m) => Lm + m / 1440 * (W - Lm - R), y = (g) => top + gh - (Math.max(S.lo, Math.min(S.hi, g)) - S.lo) / (S.hi - S.lo) * gh;
   c.fillStyle = 'rgba(52,199,89,.10)'; c.beginPath(); c.roundRect(Lm, y(S.band[1]), W - Lm - R, y(S.band[0]) - y(S.band[1]), 4); c.fill();
   const shade = (arr, col) => { if (!arr) return; c.fillStyle = col; let s0 = -1; for (let m = 0; m <= 1440; m++) { const e = m < 1440 && arr[m]; if (e && s0 < 0) s0 = m; if (!e && s0 >= 0) { c.fillRect(x(s0), top, x(m) - x(s0), gh); s0 = -1; } } };
   shade(S.shade, S.shadeColor); shade(S.shade2, S.shade2Color);
   c.font = '500 10px Inter, sans-serif'; c.fillStyle = sub; c.textAlign = 'right';
   for (const g of S.ticks) c.fillText(g, Lm - 6, y(g) + 3);
   c.textAlign = 'center';
-  for (let h = 0; h <= 24; h += 3) c.fillText(String(h % 24).padStart(2, '0') + ':00', Math.min(W - 18, Math.max(Lm + 14, x(h * 60))), H - 2);
+  for (let h = 0; h <= 24; h += 6) c.fillText(String(h % 24).padStart(2, '0') + ':00', Math.min(W - 18, Math.max(Lm + 14, x(h * 60))), H - 2);
   const ib = H - 38, ih = 22;
-  if (S.bars) { c.fillStyle = S.barColor; const b0 = S.barBase || 0; for (let m = 0; m < 1440; m += 5) { const hh = Math.min(ih, Math.max(0, (S.bars[m] - b0) / (S.barMax - b0)) * ih); if (hh > 0.3) c.fillRect(x(m), ib + ih - hh, Math.max(1, x(5) - x(0) - 0.6), hh); } }
-  if (S.marks) { c.fillStyle = S.markColor; for (let m = 0; m < 1440; m++) if (S.marks[m] > 0.05) { const hh = Math.min(ih, 8 + S.marks[m] * 3); c.beginPath(); c.roundRect(x(m) - 1.5, ib + ih - hh, 3, hh, 1.5); c.fill(); } }
+  if (false && S.bars) { c.fillStyle = S.barColor; const b0 = S.barBase || 0; for (let m = 0; m < 1440; m += 5) { const hh = Math.min(ih, Math.max(0, (S.bars[m] - b0) / (S.barMax - b0)) * ih); if (hh > 0.3) c.fillRect(x(m), ib + ih - hh, Math.max(1, x(5) - x(0) - 0.6), hh); } }
+  if (false && S.marks) { c.fillStyle = S.markColor; for (let m = 0; m < 1440; m++) if (S.marks[m] > 0.05) { const hh = Math.min(ih, 8 + S.marks[m] * 3); c.beginPath(); c.roundRect(x(m) - 1.5, ib + ih - hh, 3, hh, 1.5); c.fill(); } }
   c.strokeStyle = blue; c.globalAlpha = 0.22; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
   for (let m = 0; m < 1440; m += S.step) { const g = S.main[m]; m ? c.lineTo(x(m), y(g)) : c.moveTo(x(m), y(g)); } c.stroke(); c.globalAlpha = 1;
   base.meta = { Lm, R, top, gh, x, y, W, H, dpr, blue };
@@ -723,11 +752,11 @@ function drawChart() {
   if (!base || !spec) return;
   const { x, y, H, dpr, top, blue } = base.meta, T = Math.floor(simT), S = spec;
   cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, chart.width, chart.height); cctx.drawImage(base, 0, 0); cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  if (S.ghost) { cctx.strokeStyle = css('--ter'); cctx.lineWidth = 1.25; cctx.setLineDash([2, 3]); cctx.beginPath(); for (let m = 0; m <= T; m += 3) { const g = S.ghost[m]; m ? cctx.lineTo(x(m), y(g)) : cctx.moveTo(x(m), y(g)); } cctx.stroke(); cctx.setLineDash([]); }
+  if (false && S.ghost) { cctx.strokeStyle = css('--ter'); cctx.lineWidth = 1.25; cctx.setLineDash([2, 3]); cctx.beginPath(); for (let m = 0; m <= T; m += 3) { const g = S.ghost[m]; m ? cctx.lineTo(x(m), y(g)) : cctx.moveTo(x(m), y(g)); } cctx.stroke(); cctx.setLineDash([]); }
   cctx.strokeStyle = blue; cctx.lineWidth = 2.5; cctx.lineJoin = 'round'; cctx.beginPath();
   for (let m = 0; m <= T; m += S.step) { const g = S.main[m]; m ? cctx.lineTo(x(m), y(g)) : cctx.moveTo(x(m), y(g)); } cctx.stroke();
   if (S.dots) { cctx.fillStyle = blue; for (let m = 0; m <= T; m += 30) if (S.dots[m]) { cctx.beginPath(); cctx.arc(x(m), y(S.dots[m]), 2.6, 0, 7); cctx.fill(); } }
-  cctx.strokeStyle = css('--ink'); cctx.globalAlpha = 0.5; cctx.lineWidth = 1; cctx.beginPath(); cctx.moveTo(x(T), top); cctx.lineTo(x(T), H - 14); cctx.stroke(); cctx.globalAlpha = 1;
+  cctx.strokeStyle = css('--ink'); cctx.globalAlpha = 0.5; cctx.lineWidth = 1; cctx.beginPath(); cctx.moveTo(x(T), top); cctx.lineTo(x(T), top + base.meta.gh); cctx.stroke(); cctx.globalAlpha = 1;
   const g = S.main[T - (T % S.step)];
   cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.arc(x(T), y(g), 6, 0, 7); cctx.fill(); cctx.fillStyle = blue; cctx.beginPath(); cctx.arc(x(T), y(g), 4, 0, 7); cctx.fill();
 }
@@ -1012,7 +1041,7 @@ function ctrlHTML(c) {
 }
 function buildScenario() {
   $('scen').innerHTML = U.sections.map(s => `<div class="sect"><h3>${s.title}</h3><div class="list">${s.items.map(ctrlHTML).join('')}</div></div>`).join('') +
-    `<details class="more"><summary>${U.advanced.length ? 'Pump algorithm and trial size' : 'Trial size'}</summary><div class="list">${[...U.advanced, allCtrls().at(-1)].map(ctrlHTML).join('')}</div></details>`;
+    `<div class="sect"><h3>${U.advanced.length ? 'Pump algorithm and trial size' : 'Trial size'}</h3><div class="list">${[...U.advanced, allCtrls().at(-1)].map(ctrlHTML).join('')}</div></div>`;
   $('presets').innerHTML = U.presets.map(p => `<button data-v="${p.id}">${p.label}</button>`).join('');
   for (const c of allCtrls()) {
     const el = $('c-' + c.k);

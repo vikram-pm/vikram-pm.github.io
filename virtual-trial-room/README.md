@@ -8,6 +8,8 @@ A live digital twin of a medical-device clinical trial. A virtual participant si
 
 ![Clinic view: participant with glucose sensor and insulin pump, live readouts and the day chart](media/clinic.jpg)
 
+**Demo video:** [p09-virtual-trial-room-demo.mp4](../p09-virtual-trial-room-demo.mp4) (34 s)
+
 ## Three trials
 
 | Trial | Device on the participant | Inside the body | Primary endpoint |

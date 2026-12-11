@@ -4,11 +4,13 @@
 
 **Live:** https://vikram-pm.github.io/virtual-trial-room/
 
+[![Virtual Trial Room demo: clinic, inside the body, AFib episode and trial outcome](media/preview.gif)](https://vikram-pm.github.io/p09-virtual-trial-room-demo.mp4)
+
+▶ **[Watch the full 34-second demo](https://vikram-pm.github.io/p09-virtual-trial-room-demo.mp4)**
+
 A live digital twin of a medical-device clinical trial. A virtual participant sits in a 3D clinic wearing the trial device, while a see-through view shows what happens inside the body. Every scenario change reruns the participant's day and a 100-person, 7-day drug-versus-placebo trial in the browser, then says in plain words whether the trial would succeed.
 
 ![Clinic view: participant with glucose sensor and insulin pump, live readouts and the day chart](media/clinic.jpg)
-
-**Demo video:** [p09-virtual-trial-room-demo.mp4](../p09-virtual-trial-room-demo.mp4) (34 s)
 
 ## Three trials
 

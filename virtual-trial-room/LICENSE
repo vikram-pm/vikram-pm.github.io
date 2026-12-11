@@ -1,0 +1,23 @@
+Copyright (c) 2026 Vikram Seenivasan. All rights reserved.
+
+First published 11 December 2026.
+
+Virtual Trial Room, including its concept, design, source code, simulation
+models, images and written content, is the original work of Vikram Seenivasan.
+
+No licence is granted for these. You may view this folder and the live site,
+but you may not copy, modify, reuse, redistribute or use any part of them
+commercially without prior written permission from the author.
+
+Contact: vikramkumarseenivasan1@gmail.com
+
+Third-party components keep their own licences:
+- Organ models in assets/organs.glb are adapted from BodyParts3D,
+  (c) The Database Center for Life Science, licensed under CC BY 4.0
+  (https://creativecommons.org/licenses/by/4.0/), and the liver from the
+  HuBMAP Human Reference Atlas 3D Reference Organ Set, Browne et al., CC BY 4.0.
+  Changes: simplified, lungs derived from the reference ribcage and diaphragm,
+  and fitted to each participant's skeleton. These adapted models remain under
+  CC BY 4.0.
+- Character base meshes and skins: MakeHuman / MPFB2 system assets (CC0).
+- three.js (MIT).

@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtual Trial Room</title>
+<meta name="claude:search" content="A live digital twin of a type 1 diabetes clinical trial. A seated virtual patient in a realistic 3D clinic wears a glucose sensor and insulin pump; an inside-the-body view shows glucose and insulin moving as a closed-loop simulation runs in real time. A translucent inspector sets the scenario and shows whether a 100-person virtual trial would succeed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f5f5f7,#000);--glass:light-dark(rgba(255,255,255,.74),rgba(28,28,30,.72));--solid:light-dark(#fff,#1c1c1e);--fill:light-dark(rgba(118,118,128,.12),rgba(118,118,128,.24));--fill2:light-dark(rgba(118,118,128,.08),rgba(118,118,128,.16));
+--ink:light-dark(#1d1d1f,#f5f5f7);--sub:light-dark(#6e6e73,#98989d);--ter:light-dark(#8e8e93,#7c7c80);--hair:light-dark(rgba(0,0,0,.09),rgba(255,255,255,.12));
+--blue:light-dark(#0071e3,#0a84ff);--green:light-dark(#248a3d,#30d158);--orange:light-dark(#c93400,#ff9f0a);--red:light-dark(#d70015,#ff453a);--plac:light-dark(#aeaeb2,#636366);
+--sh:0 12px 40px rgba(0,0,0,.10),0 1px 3px rgba(0,0,0,.06)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;letter-spacing:-.011em;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px;border-radius:8px}
+.glass{background:var(--glass);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:.5px solid var(--hair);box-shadow:var(--sh)}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage{position:fixed;inset:0;background:#e9ecef}
+#stage canvas{display:block;width:100%;height:100%;outline:none}
+.load{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:var(--bg);transition:opacity .6s}
+.load .in{width:280px;text-align:center}
+.load h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+.load p{margin:0 0 18px;color:var(--sub);font-size:14px}
+.load .tr{height:4px;border-radius:2px;background:var(--fill);overflow:hidden}.load .tr i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
+</style>
+<div id="stage"></div>
+<div class="load" id="load"><div class="in"><h1>Virtual Trial Room</h1><p id="loadmsg">Preparing the clinic and participant</p><div class="tr"><i id="loadbar"></i></div></div></div>
+<script>
+// If the 3D engine can't load (blocked network, no WebGL), say so instead of waiting forever.
+setTimeout(function () {
+  if (window.__vtrStarted) return;
+  var gl = null; try { gl = document.createElement('canvas').getContext('webgl2'); } catch (e) {}
+  document.getElementById('loadmsg').innerHTML = gl
+    ? 'The 3D engine could not be downloaded. Check your connection or any content blocker, then <a href="" style="color:var(--blue)">reload</a>.'
+    : 'This browser has 3D graphics (WebGL) turned off. Turn on hardware acceleration or try Chrome, Safari or Edge.';
+  document.querySelector('#load .tr').style.display = 'none';
+}, 12000);
+</script>
+
+<style>
+.bar{position:fixed;top:12px;left:12px;right:12px;height:52px;z-index:10;border-radius:16px;display:flex;align-items:center;gap:16px;padding:0 10px 0 14px}
+.app{display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px;white-space:nowrap}
+.icon{width:28px;height:28px;border-radius:8px;background:linear-gradient(180deg,#2b8cff,#0060df);display:grid;place-items:center;box-shadow:inset 0 .5px 0 rgba(255,255,255,.4)}
+.picker{position:relative;padding-left:14px;border-left:.5px solid var(--hair)}
+.trial{display:grid;grid-template-columns:auto 12px;column-gap:8px;align-items:center;text-align:left;line-height:1.15;font-size:12px;color:var(--sub);background:none;border:0;padding:5px 8px;margin-left:-8px;border-radius:8px}
+.trial:hover,.trial[aria-expanded=true]{background:var(--fill2)}
+.trial b{color:var(--ink);font-size:13px;font-weight:600}.trial span{grid-column:1}.trial .chev{grid-row:1/3;grid-column:2;color:var(--sub)}
+.menu{position:absolute;top:46px;left:6px;width:340px;border-radius:14px;padding:6px;z-index:30;background:var(--solid);backdrop-filter:none}
+.menu button{display:grid;grid-template-columns:34px 1fr 16px;gap:10px;align-items:center;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:8px 10px}
+.menu button:hover,.menu button:focus-visible{background:var(--fill2)}
+.menu .ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#fff}
+.menu b{display:block;font-size:14px;font-weight:600}.menu small{display:block;font-size:12px;color:var(--sub);line-height:1.3}
+.menu .ck{color:var(--blue);font-weight:700;visibility:hidden}.menu button[aria-checked=true] .ck{visibility:visible}
+#strip{display:block;width:100%;height:44px;margin-top:10px}#strip[hidden]{display:none}
+.gv.long b{font-size:44px}
+.prof button:disabled{opacity:.35;cursor:not-allowed}
+.trial b{color:var(--ink);font-size:13px;font-weight:600}
+.seg{display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:2px;border-radius:9px;background:var(--fill);position:relative}
+.seg button{height:28px;padding:0 14px;border:0;border-radius:7px;background:none;font-size:13px;font-weight:500;color:var(--ink);white-space:nowrap;transition:background .2s,box-shadow .2s}
+.seg button[aria-pressed=true]{background:var(--solid);box-shadow:0 3px 8px rgba(0,0,0,.12),0 .5px 1.5px rgba(0,0,0,.12);font-weight:600}
+.seg.lg button{height:32px}
+.mid{flex:1;display:flex;justify-content:center}
+.live{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--sub);white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 22%,transparent);animation:p 2s infinite}
+@keyframes p{50%{opacity:.35}}
+.ib{width:32px;height:32px;border-radius:8px;border:0;background:none;display:grid;place-items:center;color:var(--sub)}
+.ib:hover{background:var(--fill2);color:var(--ink)}
+.soon{font-size:12px;color:var(--ter);white-space:nowrap}
+@media(max-width:1100px){.trial,.soon{display:none}}
+</style>
+<header class="bar glass">
+  <div class="app"><span class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg></span>Virtual Trial Room</div>
+  <div class="picker"><button class="trial" id="trialBtn" aria-haspopup="menu" aria-expanded="false"><b id="trialName">T1D-201 · Type 1 diabetes</b><span id="trialDrug">Adjunct drug with closed-loop insulin pump</span><svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="menu glass" id="trialMenu" role="menu" hidden></div></div>
+  <div class="mid">
+    <div class="seg lg" id="view" role="group" aria-label="View"><button data-v="room" aria-pressed="true">Clinic</button><button data-v="xray">Inside the body</button></div>
+  </div>
+  <div class="live"><i></i>Live</div>
+  <button class="ib" id="helpBtn" aria-label="Help and shortcuts"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2-2.4 3.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button>
+</header>
+
+<style>
+.hud{position:fixed;top:76px;left:12px;width:264px;z-index:9;border-radius:20px;padding:16px 18px 14px}
+.hud .lab{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--sub)}
+.who{font-weight:500;color:var(--sub)}
+.gv{display:flex;align-items:baseline;gap:6px;margin:6px 0 2px}
+.gv b{font-size:58px;font-weight:600;letter-spacing:-.045em;line-height:1}
+.gv span{font-size:15px;color:var(--sub);font-weight:500}
+.gv em{font-style:normal;font-size:30px;font-weight:600;margin-left:auto;transition:color .3s}
+.status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;transition:color .3s}
+.status i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.mini{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin-top:14px;padding-top:12px;border-top:.5px solid var(--hair)}
+.mini div{display:flex;flex-direction:column;gap:1px}
+.mini b{font-size:17px;font-weight:600;letter-spacing:-.02em}
+.mini span{font-size:11px;color:var(--sub)}
+</style>
+<section class="hud glass" aria-label="Participant now" aria-live="polite">
+  <div class="lab"><span id="hudLabel">Sensor glucose</span><span class="who" id="who">Adult · drug</span></div>
+  <div class="gv"><b class="num" id="g">–</b><span id="hudUnit">mmol/L</span><em id="arrow" aria-label="trend">→</em></div>
+  <div class="status" id="state"><i></i><span>–</span></div>
+  <canvas id="strip" hidden aria-hidden="true"></canvas>
+  <div class="mini">
+    <div><b class="num" id="m0">–</b><span id="m0l">–</span></div>
+    <div><b class="num" id="m1">–</b><span id="m1l">–</span></div>
+    <div><b class="num" id="m2">–</b><span id="m2l">–</span></div>
+  </div>
+</section>
+
+<style>
+.insp{position:fixed;top:76px;right:12px;bottom:12px;width:368px;z-index:9;border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+.insp .head{padding:14px 14px 10px}
+.insp .head .seg{width:100%}
+.pane{flex:1;overflow:auto;padding:4px 14px 18px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
+.pane[hidden]{display:none}
+.sect{display:flex;flex-direction:column;gap:7px}
+.sect>h3{margin:0 4px;font-size:13px;font-weight:600;color:var(--sub)}
+.sect>.foot{margin:0 4px;font-size:12px;color:var(--ter);line-height:1.4}
+.list{background:var(--solid);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 14px;border-bottom:.5px solid var(--hair)}
+.row:last-child{border-bottom:0}
+.row>.k{flex:1;font-size:14px}
+.row>.v{font-size:14px;color:var(--sub)}
+.row.col{flex-direction:column;align-items:stretch;gap:4px;padding:10px 14px 8px}
+.row.col .top{display:flex;justify-content:space-between;font-size:14px}
+.row.col .top output{color:var(--sub)}
+.row.dis{opacity:.4}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:28px;background:none;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(var(--blue),var(--blue)) 0/var(--p,50%) 100% no-repeat,var(--fill)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:var(--fill)}
+input[type=range]::-moz-range-progress{height:4px;border-radius:2px;background:var(--blue)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 .5px 2px rgba(0,0,0,.25)}
+input[type=range]::-moz-range-thumb{width:24px;height:24px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 .5px 2px rgba(0,0,0,.25)}
+.sw{position:relative;width:51px;height:31px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:16px;background:var(--fill);transition:background .2s;pointer-events:none}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .25s cubic-bezier(.3,1.3,.6,1)}
+.sw input:checked+i{background:var(--green)}
+.sw input:checked+i::after{transform:translateX(20px)}
+.sw input:focus-visible+i{outline:3px solid color-mix(in srgb,var(--blue) 55%,transparent);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--solid);font-size:13px;font-weight:500;box-shadow:inset 0 0 0 .5px var(--hair)}
+.chips button[aria-pressed=true]{background:var(--blue);color:#fff;box-shadow:none}
+details.more{background:var(--solid);border-radius:12px}
+details.more>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 14px;font-size:14px;cursor:pointer}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--ter);border-bottom:2px solid var(--ter);transform:rotate(-45deg);transition:transform .2s;margin-right:4px}
+details.more[open]>summary::after{transform:rotate(45deg)}
+details.more .list{border-top:.5px solid var(--hair);border-radius:0}
+.link{border:0;background:none;color:var(--blue);font-size:14px;padding:6px 4px;text-align:left;align-self:flex-start}
+</style>
+<aside class="insp glass" aria-label="Inspector">
+  <div class="head"><div class="seg" id="tabs" role="tablist" aria-label="Inspector">
+    <button role="tab" data-v="scenario" aria-pressed="true" aria-selected="true" aria-controls="p-scenario">Scenario</button>
+    <button role="tab" data-v="trial" aria-pressed="false" aria-selected="false" aria-controls="p-trial">Trial outcome</button>
+  </div></div>
+
+  <div class="pane" id="p-scenario" role="tabpanel">
+    <div class="sect"><h3>Participant</h3>
+      <div class="seg prof" id="prof" role="group" aria-label="Participant" style="width:100%"><button data-v="child">Child, 11</button><button data-v="adult" aria-pressed="true">Adult, 40</button><button data-v="older">Older, 70</button></div>
+      <div class="seg" id="arm" role="group" aria-label="Randomized arm" style="width:100%"><button data-v="drug" aria-pressed="true">Study drug</button><button data-v="placebo">Placebo</button></div>
+    </div>
+    <div class="sect"><h3>Today's scenario</h3>
+      <div class="chips" id="presets" role="group" aria-label="Scenario presets"></div>
+      <p class="foot" id="presetNote">A typical day with three meals and an afternoon walk.</p>
+    </div>
+    <div id="scen" style="display:contents"></div>
+    <button class="link" id="reset">Restore protocol defaults</button>
+    <p class="foot" style="margin:0 4px">Simplified physiology for a portfolio concept, not a validated clinical simulator. A concept by Vikram Seenivasan · © 2026<br>Anatomy: BodyParts3D © DBCLS, and liver from the HuBMAP Human Reference Atlas (Browne et al.), both CC BY 4.0. Simplified, lungs rebuilt from the ribcage, and fitted to each participant.</p>
+  </div>
+
+  <style>
+  .verdict{background:var(--solid);border-radius:14px;padding:16px;display:flex;gap:14px;align-items:center}
+  .ring{position:relative;width:76px;height:76px;flex:none}
+  .ring svg{transform:rotate(-90deg)}
+  .ring circle{transition:stroke-dashoffset .6s cubic-bezier(.2,.8,.2,1),stroke .3s}
+  .ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:20px;font-weight:600;letter-spacing:-.03em}
+  .verdict h2{margin:0 0 3px;font-size:17px;font-weight:600;letter-spacing:-.02em;line-height:1.25}
+  .verdict p{margin:0;font-size:13px;color:var(--sub);line-height:1.4}
+  .cmp{background:var(--solid);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+  .arm{display:grid;grid-template-columns:84px 1fr 44px;align-items:center;gap:10px;font-size:13px}
+  .arm .t{height:8px;border-radius:4px;background:var(--fill2);overflow:hidden}.arm .t i{display:block;height:100%;border-radius:4px;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+  .arm b{text-align:right;font-size:15px;font-weight:600}
+  .delta{display:flex;align-items:baseline;gap:8px;padding-top:10px;border-top:.5px solid var(--hair)}
+  .delta b{font-size:28px;font-weight:600;letter-spacing:-.03em;color:var(--blue)}
+  .delta span{font-size:13px;color:var(--sub)}
+  #dots{width:100%;height:60px;display:block}
+  .busy{font-size:12px;color:var(--ter);display:flex;align-items:center;gap:6px}
+  .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--fill);border-top-color:var(--blue);animation:r .7s linear infinite;display:none}
+  .busy.on .spin{display:inline-block}
+  @keyframes r{to{transform:rotate(360deg)}}
+  .kv .row .v{color:var(--ink);font-weight:500}
+  .kv .row small{display:block;font-size:11px;color:var(--ter)}
+  .sub{display:grid;grid-template-columns:96px 1fr 40px;gap:10px;align-items:center;font-size:13px}
+  .sub .t{height:6px;border-radius:3px;background:var(--fill2);overflow:hidden}.sub .t i{display:block;height:100%;border-radius:3px;transition:width .6s}
+  .sub b{text-align:right;font-weight:600}
+  </style>
+  <div class="pane" id="p-trial" role="tabpanel" hidden>
+    <div class="busy" id="busy"><span class="spin"></span><span id="cohortInfo">–</span></div>
+    <div class="verdict">
+      <div class="ring" aria-hidden="true"><svg width="76" height="76" viewBox="0 0 76 76"><circle cx="38" cy="38" r="32" fill="none" stroke="var(--fill)" stroke-width="7"/><circle id="ringArc" cx="38" cy="38" r="32" fill="none" stroke="var(--green)" stroke-width="7" stroke-linecap="round" stroke-dasharray="201" stroke-dashoffset="201"/></svg><b class="num" id="pw">–</b></div>
+      <div><h2 id="vtitle">–</h2><p id="vbody">–</p></div>
+    </div>
+    <div class="sect"><h3 id="epTitle">Time in range over 7 days</h3>
+      <div class="cmp">
+        <div class="arm"><span>Study drug</span><div class="t"><i id="barA" style="background:var(--blue)"></i></div><b class="num" id="tirA">–</b></div>
+        <div class="arm"><span>Placebo</span><div class="t"><i id="barB" style="background:var(--plac)"></i></div><b class="num" id="tirB">–</b></div>
+        <svg id="dots" role="img" aria-label="Each participant's time in range"></svg>
+        <div class="delta"><b class="num" id="diff">–</b><span id="diffText">points more time in range with the drug</span></div>
+      </div>
+      <p class="foot">Each dot is one virtual participant. <span id="epFoot"></span></p>
+    </div>
+    <div class="sect"><h3>Who benefits</h3><div class="cmp" id="subg"></div></div>
+    <details class="more kv"><summary>Statistics</summary>
+      <div class="list">
+        <div class="row"><span class="k">Likely benefit range<small>95% confidence interval</small></span><span class="v num" id="ci">–</span></div>
+        <div class="row"><span class="k">Could it be chance?<small>p-value</small></span><span class="v num" id="pv">–</span></div>
+        <div class="row"><span class="k"><span id="safLabel">Lows below 3.0 mmol/L</span><small>drug / placebo, all participants</small></span><span class="v num" id="hy">–</span></div>
+        <div class="row"><span class="k">Chance of a clear result<small>statistical power</small></span><span class="v num" id="pw2">–</span></div>
+      </div>
+    </details>
+  </div>
+</aside>
+
+<style>
+.dock{position:fixed;left:12px;right:392px;bottom:12px;z-index:9;border-radius:20px;padding:10px 14px 8px}
+.ctrl{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.play{width:40px;height:40px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);display:grid;place-items:center;flex:none}
+.time{font-size:22px;font-weight:600;letter-spacing:-.03em;min-width:64px}
+.time small{display:block;font-size:11px;font-weight:500;color:var(--sub);letter-spacing:0;margin-top:-2px}
+.pill{height:32px;padding:0 12px;border-radius:16px;border:0;background:var(--fill);font-size:13px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.pill:hover{background:color-mix(in srgb,var(--fill) 100%,var(--ink) 6%)}
+.leg{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--sub)}
+.leg i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+#chart{width:100%;height:118px;display:block;cursor:ew-resize;touch-action:none;margin-top:6px}
+.cams{position:fixed;right:392px;bottom:196px;z-index:8;display:flex;flex-direction:column;gap:2px;padding:4px;border-radius:14px}
+.cams button{height:30px;padding:0 10px;border:0;border-radius:10px;background:none;font-size:12px;font-weight:500;color:var(--sub);text-align:left}
+.cams button[aria-pressed=true]{background:var(--fill);color:var(--ink);font-weight:600}
+.toast{position:fixed;left:50%;bottom:208px;transform:translate(calc(-50% - 190px),12px);z-index:20;display:flex;align-items:center;gap:14px;padding:10px 10px 10px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+.toast.on{opacity:1;transform:translate(calc(-50% - 190px),0);pointer-events:auto}
+.toast button{border:0;background:none;color:var(--blue);font-weight:600;font-size:14px;padding:4px 8px}
+.toast button[hidden]{display:none}
+.chip{position:fixed;left:0;top:0;z-index:5;pointer-events:none;white-space:nowrap;padding:7px 11px;border-radius:12px;font-size:13px;line-height:1.25;font-weight:600;transition:opacity .25s}
+.chip small{display:block;font-size:11px;font-weight:500;color:var(--sub)}
+.chip::before{content:"";position:absolute;width:10px;height:10px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px #fff,0 1px 4px rgba(0,0,0,.3);left:-17px;top:calc(50% - 5px)}
+.chip.l::before{left:auto;right:-17px}
+@media(max-width:900px){
+ body{overflow:auto}#stage{position:relative;height:62vh}
+ .bar,.hud,.insp,.dock,.cams,.toast{position:relative;inset:auto;left:auto;right:auto;top:auto;bottom:auto;width:auto;margin:10px;transform:none}
+ .bar{margin-top:0}.cams{flex-direction:row}.insp{max-height:none}.toast{display:none}.leg,.trial,.soon{display:none}
+}
+</style>
+<nav class="cams glass" id="cam" aria-label="Camera"><button data-v="wide">Room</button><button data-v="patient" aria-pressed="true">Patient</button><button data-v="close">Devices</button><button data-v="body">Torso</button></nav>
+<section class="dock glass" aria-label="Simulated day">
+  <div class="ctrl">
+    <button class="play" id="play" aria-label="Pause"><svg id="pi" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></svg></button>
+    <div class="time num" id="clock">07:00<small>Simulated day</small></div>
+    <div class="seg" id="speed" role="group" aria-label="Playback speed"><button data-v="2">1×</button><button data-v="10" aria-pressed="true">5×</button><button data-v="40">20×</button></div>
+    <button class="pill" id="ev0"></button>
+    <button class="pill" id="ev1"></button>
+    <div class="leg" id="legend"></div>
+  </div>
+  <canvas id="chart" aria-label="Glucose and insulin across the day. Drag to move through time."></canvas>
+</section>
+<div class="toast glass" id="toast" role="status"><span id="toastMsg"></span><button id="undo" hidden>Undo</button></div>
+
+<style>
+dialog{border:0;border-radius:20px;padding:0;width:min(520px,92vw);background:var(--solid);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.3)}
+dialog::backdrop{background:rgba(0,0,0,.25);backdrop-filter:blur(4px)}
+dialog .in{padding:22px 24px 20px}
+dialog h2{margin:0 0 6px;font-size:20px;font-weight:600;letter-spacing:-.02em}
+dialog p{margin:0 0 14px;color:var(--sub);font-size:14px}
+dialog ul{margin:0 0 16px;padding-left:18px;font-size:14px;line-height:1.6}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px;margin-bottom:18px}
+kbd{font:600 12px Inter,sans-serif;padding:3px 7px;border-radius:6px;background:var(--fill);border:.5px solid var(--hair)}
+.done{width:100%;height:44px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-weight:600}
+</style>
+<dialog id="help"><div class="in">
+  <h2>How this twin works</h2>
+  <p id="helpIntro">A virtual participant wears a glucose sensor and an insulin pump. Every 5 simulated minutes the sensor sends a reading and the pump decides how much insulin to give.</p>
+  <ul><li><b>Pick a trial</b> from the menu at the top left: diabetes, hypertension or atrial fibrillation.</li><li><b>Scenario</b> changes the day for this participant. The simulation reruns instantly.</li><li><b>Trial outcome</b> runs 100 virtual participants for 7 days in both arms and tells you whether the drug would show a clear benefit.</li><li><b>Inside the body</b> shows <span id="helpInside">glucose (gold) and insulin (blue)</span> in real time.</li></ul>
+  <div class="keys"><kbd>Space</kbd><span>Play or pause</span><kbd>1–3</kbd><span>Switch trial</span><kbd>V</kbd><span>Switch clinic and inside view</span><kbd>← →</kbd><span>Step 15 minutes</span><kbd>⌘ Z</kbd><span>Undo last change</span></div>
+  <p style="font-size:12px;margin:0 0 14px">Organ models: BodyParts3D, © The Database Center for Life Science, CC BY 4.0. Liver: HuBMAP Human Reference Atlas 3D Reference Organs, Browne et al., CC BY 4.0. Adapted: simplified, lungs derived from the ribcage and diaphragm, fitted to each participant’s skeleton.</p>
+  <form method="dialog"><button class="done">Done</button></form>
+</div></dialog>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { TRIALS, ORDER, rng, runCohort } from './trials.js';
+import { UI, hhmm } from './trialui.js';
+
+const $ = (id) => document.getElementById(id);
+window.__vtrStarted = true;
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe);
+const css = (v) => { if (v[0] !== '-') return v; probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+
+/* ---------- state ---------- */
+let trial = 'T1D', TR = TRIALS.T1D, U = UI.T1D;
+const CFG = Object.fromEntries(ORDER.map(id => [id, { ...TRIALS[id].defaults }]));
+const EVENTS = Object.fromEntries(ORDER.map(id => [id, []]));
+const PRESET = Object.fromEntries(ORDER.map(id => [id, 'typical']));
+let cfg = CFG.T1D, profile = 'adult', trace = null, simT = 7 * 60, playing = true, speed = 10, view = 'room', xr = 0;
+const ICON = { T1D: ['#0a84ff', 'M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z'], HTN: ['#ff375f', 'M3 12h4l2-5 4 10 2-5h6'], AFIB: ['#ff9f0a', 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z'], ASTHMA: ['#30b0c7', 'M12 3v8M12 11c-2 0-6 1-6 6 0 2 1 3 2 3s2-1 2-3v-4M12 11c2 0 6 1 6 6 0 2-1 3-2 3s-2-1-2-3v-4'] };
+const EVICON = { snack: '<path d="M12 7c-4-3-8 0-7 5s4 9 7 7c3 2 6-2 7-7s-3-8-7-5z"/><path d="M12 7c0-2 1-4 3-4"/>', walk: '<circle cx="13" cy="4" r="2"/><path d="M8 21l3-7 3 3v4M10 10l2-3 3 3 3 1M11 14l-1-4"/>', bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>', cup: '<path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3"/>', wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h7"/>', puff: '<rect x="8" y="3" width="6" height="11" rx="2"/><path d="M8 14h10v4H8zM4 16h2M3 19l2-1M3 13l2 1"/>' };
+
+/* ---------- 3D scene ---------- */
+const stage = $('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.12;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stage.appendChild(renderer.domElement);
+RectAreaLightUniformsLib.init();
+const scene = new THREE.Scene();
+const bgDay = new THREE.Color('#e9ecef'), bgNight = new THREE.Color('#05070c');
+scene.background = bgDay.clone();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.7;
+const camera = new THREE.PerspectiveCamera(32, 1, 0.02, 50);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.07; controls.minDistance = 0.45; controls.maxDistance = 3.8;
+controls.minPolarAngle = 0.42; controls.maxPolarAngle = 1.62; controls.minAzimuthAngle = -1.25; controls.maxAzimuthAngle = 1.45; controls.screenSpacePanning = true;
+const ROOM = { min: new THREE.Vector3(-2.25, 0.3, -1.15), max: new THREE.Vector3(2.45, 2.7, 3.35) }, TGT = { min: new THREE.Vector3(-1.1, 0.35, -0.8), max: new THREE.Vector3(0.8, 1.5, 0.8) };
+const keepInside = () => { camera.position.clamp(ROOM.min, ROOM.max); controls.target.clamp(TGT.min, TGT.max); };
+const hemi = new THREE.HemisphereLight(0xf4f7ff, 0xc9c2b8, 0.55); scene.add(hemi);
+const win = new THREE.RectAreaLight(0xeaf2ff, 7, 2.4, 1.45); win.position.set(-2.42, 1.65, 0.7); win.lookAt(0, 1.0, 0.4); scene.add(win);
+const sun = new THREE.DirectionalLight(0xffe7c7, 2.4); sun.position.set(-3.4, 3.2, 1.9); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -2.2, right: 2.2, top: 2.6, bottom: -1.2 }); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+scene.add(sun);
+const ceil = new THREE.RectAreaLight(0xfff8ee, 3.2, 1.2, 0.6); ceil.position.set(0.2, 2.94, 0.6); ceil.lookAt(0.2, 0, 0.6); scene.add(ceil);
+const fill = new THREE.PointLight(0xffffff, 0.6, 6); fill.position.set(1.4, 2.2, 2.2); scene.add(fill);
+const xrKey = new THREE.DirectionalLight(0xfff4ea, 0); scene.add(xrKey, xrKey.target); const xrFill = new THREE.HemisphereLight(0xcfe4ff, 0x40202a, 0); scene.add(xrFill);
+const key = new THREE.SpotLight(0xfff3e8, 3.2, 6, 0.42, 1, 1.4); key.position.set(1.3, 1.9, 2.1); key.target.position.set(0, 1.0, 0); scene.add(key, key.target);
+
+let CAMS = { wide: { p: [2.3, 1.85, 3.25], t: [-0.15, 0.95, -0.2] }, patient: { p: [1.95, 1.3, 2.25], t: [0.02, 0.78, -0.04] }, close: { p: [1.2, 1.12, 1.15], t: [0.02, 0.86, -0.02] }, body: { p: [0.9, 1.12, 1.55], t: [0, 0.88, 0] } };
+let camGoal = null, camKey = 'patient';
+function setCam(k, instant) {
+  camKey = k; const c = CAMS[k]; camGoal = { p: new THREE.Vector3(...c.p), t: new THREE.Vector3(...c.t) };
+  if (instant) { camera.position.copy(camGoal.p); controls.target.copy(camGoal.t); camGoal = null; }
+  for (const b of $('cam').children) b.setAttribute('aria-pressed', b.dataset.v === k);
+}
+function updateCams() {
+  if (!P) return;
+  const A = P.A, V = (v) => v.toArray(), D = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
+  const pick = { T1D: [P.cgm.p.clone().lerp(P.pump.p, 0.5), D(1, 0.25, 1.1), 0.95], HTN: [P.watch.p.clone(), D(0.9, 0.55, 1.0), 0.75], AFIB: [P.ecg.p.clone(), D(0.55, 0.25, 1.2), 0.8], ASTHMA: [P.inhaler.p.clone(), D(-0.45, 0.5, 1.0), 0.7] }[trial];
+  const ht = A.heart.clone(), body = trial === 'HTN' ? [A.belly, 1.75] : trial === 'ASTHMA' ? [A.carina.clone().addScaledVector(A.U, -0.03), 1.0] : [ht, trial === 'AFIB' ? 0.75 : 1.15];
+  CAMS.close = { t: V(pick[0]), p: V(pick[0].clone().addScaledVector(pick[1], pick[2])) };
+  CAMS.body = { t: V(body[0]), p: V(body[0].clone().addScaledVector(D(0.55, 0.15, 1), body[1])) };
+}
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const gtao = new GTAOPass(scene, camera, 1, 1);
+gtao.output = GTAOPass.OUTPUT.Default; gtao.blendIntensity = 0.85;
+gtao.updateGtaoMaterial({ radius: 0.32, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 16 });
+gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+composer.addPass(gtao); composer.addPass(new OutputPass());
+function resize() {
+  const w = innerWidth, h = stage.clientHeight; renderer.setSize(w, h, false); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h);
+  camera.aspect = w / h;
+  if (w > 900) camera.setViewOffset(w, h, 50, 40, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize(); setCam('patient', true);
+
+/* ---------- loading ---------- */
+const loader = new GLTFLoader();
+const GLB = {};   // GitHub Pages serves the models from assets/
+const glbUrl = (u) => GLB[u] || u;
+const loadState = {};
+function loadGLB(url) {
+  return new Promise((res, rej) => loader.load(glbUrl(url), res, (e) => {
+    loadState[url] = [e.loaded, e.total || 4e6]; const a = Object.values(loadState);
+    $('loadbar').style.width = Math.min(100, 100 * a.reduce((s, x) => s + x[0], 0) / Math.max(1, a.reduce((s, x) => s + x[1], 0))) + '%';
+    $('loadmsg').textContent = `Loading 3D scene · ${(a.reduce((s, x) => s + x[0], 0) / 1e6).toFixed(1)} MB`;
+  }, rej));
+}
+const roomMats = [];
+let monitorTex = null, monCtx = null, chair = null;
+function keepMat(m) { if (m && !roomMats.includes(m)) { roomMats.push(m); m.userData.c0 = m.color.clone(); m.userData.e0 = m.emissive ? m.emissive.clone() : null; } }
+async function loadRoom() {
+  const [room, ch, og, om] = await Promise.all([loadGLB('assets/room.glb'), loadGLB('assets/chair.glb'), loadGLB('assets/organs.glb'), fetch('assets/organs_meta.json').then(r => r.json())]);
+  og.scene.traverse((o) => { if (o.isMesh && !o.geometry.attributes.normal) o.geometry.computeVertexNormals(); });
+  ORG = { scene: og.scene, meta: om };
+  room.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true; o.castShadow = !/Floor|Wall|Ceiling|Skirting/.test(o.name);
+    if (o.name.startsWith('Mon_Screen')) {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 800; monCtx = c.getContext('2d');
+      monitorTex = new THREE.CanvasTexture(c); monitorTex.flipY = false; monitorTex.colorSpace = THREE.SRGBColorSpace; monitorTex.anisotropy = 8;
+      o.material = new THREE.MeshBasicMaterial({ map: monitorTex, toneMapped: false }); return;
+    }
+    const m = o.material;
+    if (/Floor/.test(o.name)) { m.roughness = 0.32; m.envMapIntensity = 1.2; }
+    if (/Wall|Ceiling/.test(o.name)) m.roughness = 0.95;
+    keepMat(m);
+  });
+  ch.scene.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; if (o.material.name.includes('Vinyl')) { o.material.roughness = 0.38; o.material.clearcoat = 0.3; } keepMat(o.material); } });
+  chair = ch.scene; scene.add(room.scene, chair);
+  const g = document.createElement('canvas'); g.width = g.height = 128; const gc = g.getContext('2d');
+  const gr = gc.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(0,0,0,.42)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); gc.fillStyle = gr; gc.fillRect(0, 0, 128, 128);
+  const cs = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.3), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(g), transparent: true, depthWrite: false }));
+  cs.rotation.x = -Math.PI / 2; cs.position.set(0, 0.003, -0.05); cs.renderOrder = 1; scene.add(cs); roomMats.push(cs.material); cs.material.userData.c0 = cs.material.color.clone();
+}
+
+/* ---------- realistic materials ---------- */
+const poreTex = (() => {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), img = g.createImageData(N, N), h = new Float32Array(N * N), r = rng(11);
+  for (let i = 0; i < 1400; i++) { const x = r() * N, y = r() * N, s = 0.6 + r() * 1.6, d = 0.4 + r() * 0.6; for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const q = Math.exp(-(xx * xx + yy * yy) / (s * s)); h[((Math.floor(y) + yy + N) % N) * N + ((Math.floor(x) + xx + N) % N)] -= q * d; } }
+  for (let i = 0; i < N * N; i++) h[i] += (r() - 0.5) * 0.25;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const dx = h[y * N + (x + 1) % N] - h[y * N + (x + N - 1) % N], dy = h[((y + 1) % N) * N + x] - h[((y + N - 1) % N) * N + x], l = Math.hypot(dx, dy, 1), k = (y * N + x) * 4;
+    img.data[k] = 128 + 127 * -dx / l; img.data[k + 1] = 128 + 127 * -dy / l; img.data[k + 2] = 255 / l; img.data[k + 3] = 255; }
+  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(36, 36); t.colorSpace = THREE.NoColorSpace; return t;
+})();
+const corneaMask = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#000'; g.fillRect(52, 52, 12, 12); const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; return t; })();
+function upgradeMaterial(m) {
+  const n = m.name || '';
+  if (/body|lips|ears|nipple|nails/i.test(n)) {
+    const s = new THREE.MeshPhysicalMaterial({ name: n, map: m.map, color: new THREE.Color(1.0, 0.97, 0.95), roughness: /lips/i.test(n) ? 0.42 : 0.58, normalMap: poreTex, normalScale: new THREE.Vector2(0.22, 0.22),
+      specularIntensity: 0.45, specularColor: new THREE.Color('#fff4ee'), sheen: 0.45, sheenRoughness: 0.45, sheenColor: new THREE.Color('#ff9c86'), emissive: new THREE.Color('#c0442a'), emissiveMap: m.map, emissiveIntensity: 0.07 });
+    s.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.20, 0.07, 0.04);'); };
+    return s;
+  }
+  if (/high-poly|eye/i.test(n) && !/brow|lash/i.test(n)) return new THREE.MeshPhysicalMaterial({ name: n, map: m.map, alphaMap: corneaMask, alphaTest: 0.5, color: new THREE.Color(0.9, 0.88, 0.86), roughness: 0.4, clearcoat: 0.55, clearcoatRoughness: 0.08, specularIntensity: 0.35, envMapIntensity: 0.45 });
+  if (/eyebrow|eyelash|short0|ponytail|bob0|braid|long0|afro|hair/i.test(n)) { m.transparent = false; m.alphaTest = 0.5; m.alphaToCoverage = true; m.side = THREE.DoubleSide; m.roughness = 0.62; if (/eyelash/i.test(n)) m.color = new THREE.Color(0.55, 0.5, 0.48); return m; }
+  if (/casualsuit|tee|tshirt|jeans|shoes/i.test(n)) return new THREE.MeshPhysicalMaterial({ name: n, map: m.map, roughness: /shoes/i.test(n) ? 0.6 : 0.92, sheen: 0.6, sheenRoughness: 0.75, sheenColor: new THREE.Color('#ffffff'), specularIntensity: 0.25 });
+  return m;
+}
+
+/* ---------- participant, devices and inside-the-body scenes ---------- */
+const cache = {};
+let P = null;
+const xrayMat = new THREE.ShaderMaterial({
+  uniforms: { uRim: { value: new THREE.Color('#5ab0ff') }, uK: { value: 1 } },
+  vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }`,
+  fragmentShader: `uniform vec3 uRim; uniform float uK; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0-abs(dot(normalize(vN),normalize(vV))),2.4); gl_FragColor = vec4(uRim*(0.04+1.1*f)*uK, (0.04+0.7*f)*uK); }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+const glow = (c, o = 0.6) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+function swellMat(c, o, R) { // tube material whose wall moves along its normal: narrowing airways, bulging arteries
+  const m = glow(c, o); m.userData.u = { uC: { value: 0 }, uR: { value: R } };
+  m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, m.userData.u); sh.vertexShader = 'uniform float uC; uniform float uR;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed -= normalize(normal) * uR * uC;'); };
+  return m;
+}
+const V3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
+const at = (pts, u) => { const f = Math.min(0.9999, Math.max(0, u)) * (pts.length - 1), i = Math.floor(f), k = f - i; return pts[i].clone().lerp(pts[i + 1], k); };
+const sph = new THREE.SphereGeometry(1, 8, 6), AFC = new THREE.Color('#ffb04a'), INFL = new THREE.Color('#e5483c');
+let ORG = null;
+const nodeName = (o) => (o.parent && !o.parent.isScene ? o.parent.name + '|' : '') + o.name;
+
+async function loadParticipant(key) {
+  if (!cache[key]) {
+    const [g, an, dv] = await Promise.all([loadGLB(`assets/patient_${key}.glb`), fetch(`assets/anatomy_${key}.json`).then(r => r.json()), loadGLB(`assets/devices_${key}.glb`)]);
+    cache[key] = buildParticipant(g.scene, an, dv.scene);
+  }
+  if (P) scene.remove(P.root);
+  P = cache[key]; scene.add(P.root);
+  chair.scale.set(P.an.chairScale[0], P.an.chairScale[2], P.an.chairScale[1]);
+  updateCams(); applyTrial3D(); applyView(true);
+}
+function buildParticipant(gscene, an, dscene) {
+  const root = new THREE.Group(); root.add(gscene, dscene);
+  const skin = [], xray = [], dev = { CGM: [], Pump: [], Watch: [], ECG: [], Inhaler: [] };
+  let watchCtx = null, watchTex = null, ecgLed = null, inhLed = null;
+  const scan = (o) => {
+    if (!o.isMesh) return;
+    const nn = nodeName(o);
+    if (/XRay_Body/.test(nn)) { o.material = xrayMat; o.renderOrder = 2; xray.push(o); return; }
+    o.castShadow = true; o.receiveShadow = true;
+    const d = (nn.match(/(?:^|\|)(CGM|Pump|Watch|ECG|Inhaler)_/) || [])[1];
+    if (d) {
+      dev[d].push(o);
+      if (/Watch_Screen/.test(nn)) { const c = document.createElement('canvas'); c.width = c.height = 256; watchCtx = c.getContext('2d'); watchTex = new THREE.CanvasTexture(c); watchTex.flipY = false; watchTex.colorSpace = THREE.SRGBColorSpace; watchTex.center.set(0.5, 0.5); watchTex.rotation = -Math.PI / 2; o.material = new THREE.MeshBasicMaterial({ map: watchTex, toneMapped: false }); }
+      else if (/ECG_LED/.test(nn)) { ecgLed = o.material = new THREE.MeshBasicMaterial({ color: '#30d158', toneMapped: false }); }
+      else if (/Inhaler_CapLED/.test(nn)) { inhLed = o.material = new THREE.MeshBasicMaterial({ color: '#0a84ff', toneMapped: false }); }
+      return;
+    }
+    if (o.material) o.material = upgradeMaterial(o.material);
+    skin.push(o);
+  };
+  gscene.traverse(scan); dscene.traverse(scan);
+  // puff action: blend shapes 'Mid' and 'Up' lift the right arm; the inhaler follows the hand
+  const morphs = [];
+  gscene.traverse((o) => { if (o.isMesh && o.morphTargetInfluences) o.morphTargetInfluences.fill(0); if (o.isMesh && o.morphTargetDictionary && 'Up' in o.morphTargetDictionary) morphs.push({ m: o, mid: o.morphTargetDictionary.Mid ?? -1, up: o.morphTargetDictionary.Up }); });   // start seated: the file's default weights are not the rest pose
+  const inhPose = (an.inhalerPose || []).map((a) => { const M = new THREE.Matrix4().fromArray(a), p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); M.decompose(p, q, sc); return { M, p, q, sc }; });
+  const inhBase = dev.Inhaler.map((o) => ({ o, M: o.matrix.clone() }));
+  const mouthpiece = dev.Inhaler.find((o) => /Mouthpiece/.test(nodeName(o)));
+  if (inhPose.length === 3 && an.lips && mouthpiece) {   // at the mouth: canister upright, mouthpiece resting on the lips
+    const inv0 = inhPose[0].M.clone().invert(), wc = (o) => { o.geometry.computeBoundingBox(); return o.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(o.matrix).applyMatrix4(inv0); };
+    const body = dev.Inhaler.find((o) => /Body/.test(nodeName(o))), cap = dev.Inhaler.find((o) => /SmartCap|Canister/.test(nodeName(o)));
+    const bL = wc(body), cL = wc(cap), mL = wc(mouthpiece);
+    const u = cL.clone().sub(bL).normalize(), f = mL.clone().sub(bL); f.addScaledVector(u, -f.dot(u)).normalize(); const r = new THREE.Vector3().crossVectors(u, f);
+    const Uw = new THREE.Vector3(0, 1, 0), Fw = new THREE.Vector3(0, -0.08, -1).normalize(), Rw = new THREE.Vector3().crossVectors(Uw, Fw).normalize(); Fw.crossVectors(Rw, Uw);
+    const Rm = new THREE.Matrix4().makeBasis(Rw, Uw, Fw).multiply(new THREE.Matrix4().makeBasis(r, u, f).transpose());
+    const tgt = V3(an.lips).add(new THREE.Vector3(-0.004, -0.004, 0.008)), p = tgt.clone().sub(mL.clone().applyMatrix4(Rm));
+    const M = Rm.clone().setPosition(p), q = new THREE.Quaternion().setFromRotationMatrix(Rm);
+    inhPose[2] = { M, p, q, sc: new THREE.Vector3(1, 1, 1) };
+  }
+  const k = an.scale, seed = rng(5), inner = new THREE.Group(); root.add(inner);
+  const G = { common: new THREE.Group(), T1D: new THREE.Group(), HTN: new THREE.Group(), AFIB: new THREE.Group(), ASTHMA: new THREE.Group() };
+  for (const g of Object.values(G)) inner.add(g);
+  // real organs (BodyParts3D + HuBMAP, CC BY 4.0), fitted to this participant's skeleton
+  const OM = new THREE.Matrix4().fromArray(an.organM), OMm = ORG.meta;
+  const T3 = (a) => V3(a).applyMatrix4(OM), C3 = (n) => T3(OMm.centers[n]);
+  const organRoot = ORG.scene.clone(true); organRoot.matrixAutoUpdate = false; organRoot.matrix.copy(OM); organRoot.updateMatrixWorld(true); G.common.add(organRoot);
+  const org = {}; organRoot.traverse((o) => { if (o.isMesh) { org[o.name] = o; o.material = organMat(o.name); o.renderOrder = /Lung/.test(o.name) ? 3 : 1; o.matrixAutoUpdate = false; } });
+  const pivot = (names, c) => { const cv = V3(c); return (s) => { const m = new THREE.Matrix4().makeTranslation(cv.x, cv.y, cv.z).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(-cv.x, -cv.y, -cv.z)); for (const n of names) if (org[n]) org[n].matrix.copy(m); }; };
+  const heartBeat = pivot(['Heart_AtriumL', 'Heart_AtriumR', 'Heart_Ventricles', 'Coronary'], OMm.centers.Heart_Ventricles);
+  const breathe = { L: pivot(['LungL'], OMm.centers.LungL), R: pivot(['LungR'], OMm.centers.LungR) };
+  const heartP = C3('Heart_Ventricles'), Ub = new THREE.Vector3(0, 1, 0).transformDirection(OM), L = new THREE.Vector3(1, 0, 0).transformDirection(OM), F = new THREE.Vector3(0, 0, 1).transformDirection(OM);
+  const aoReal = OMm.aorta.map(T3), carina = T3(OMm.carina);
+  const A = { U: Ub, L, F, heart: heartP, belly: C3('SmallInt'), carina };
+  // blood paths: real aorta, with the arm, leg and neck vessels joined onto it
+  const curves = [], radius = { aorta: 0.0085, arm_L: 0.0042, arm_R: 0.0042, leg_L: 0.0055, leg_R: 0.0055, carotid_L: 0.0036, carotid_R: 0.0036 };
+  const vesselMat = swellMat('#ff4b5c', 0.5, 0.004 * k);
+  const archTop = aoReal.reduce((b, p) => p.y > b.y ? p : b, aoReal[0]), aoBottom = aoReal[aoReal.length - 1];
+  const nearest = (p) => aoReal.reduce((b, q) => q.distanceTo(p) < b.distanceTo(p) ? q : b, aoReal[0]);
+  for (const [name, pts0] of Object.entries(an.vessels)) {
+    let pts = pts0.map(V3);
+    if (name === 'aorta') pts = aoReal;
+    else if (name.startsWith('arm')) pts = [nearest(pts[1]), ...pts.slice(1)];
+    else if (name.startsWith('leg')) pts = [aoBottom, ...pts.slice(1)];
+    else if (name.startsWith('carotid')) pts = [archTop, ...pts.slice(1)];
+    const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+    if (name !== 'aorta') G.common.add(new THREE.Mesh(new THREE.TubeGeometry(c, 64, radius[name] * k, 10), vesselMat));
+    curves.push({ pts: c.getSpacedPoints(160), len: c.getLength(), name });
+  }
+  const heart = { scale: { set: () => {} } }, heartMat = org.Heart_Ventricles.material;
+  const wsum = curves.reduce((s, c) => s + c.len, 0);
+  const pick = () => { let x = seed() * wsum; for (let i = 0; i < curves.length; i++) { x -= curves[i].len; if (x <= 0) return i; } return 0; };
+  const jit = (s) => new THREE.Vector3(seed() - 0.5, seed() - 0.5, seed() - 0.5).multiplyScalar(s * k);
+  const mkP = (n) => Array.from({ length: n }, () => ({ c: pick(), u: seed(), v: 0.6 + seed() * 0.8, j: jit(0.006) }));
+  const mk = (g, n, c, s) => { const m = new THREE.InstancedMesh(sph, glow(c, 0.95), n); m.userData.s = s; m.count = 0; m.frustumCulled = false; g.add(m); return m; };
+  const cloud = (n, r) => Array.from({ length: n }, () => ({ v: new THREE.Vector3(seed() - 0.5, seed() - 0.5, seed() - 0.5).normalize().multiplyScalar(r * k * Math.cbrt(seed())), ph: seed() * 6.28 }));
+  // T1D: digestion feeds the portal vein to the liver
+  const pancreasMat = org.Pancreas.material, stomach = { position: C3('Stomach'), material: org.Stomach.material };
+  const portalPts = new THREE.CatmullRomCurve3([C3('Stomach'), C3('Duodenum'), C3('Liver'), aoReal[Math.floor(aoReal.length * 0.75)], heartP]).getSpacedPoints(80);
+  const glu = mk(G.T1D, 700, '#ffc24a', 0.0028 * k), ins = mk(G.T1D, 320, '#38d6f5', 0.0024 * k), gut = mk(G.T1D, 140, '#ffc24a', 0.003 * k), depot = mk(G.T1D, 160, '#38d6f5', 0.0022 * k), isf = mk(G.T1D, 60, '#ffd27a', 0.002 * k);
+  // HTN: red cells and pressure waves
+  const rbc = mk(G.HTN, 700, '#ff3b4f', 0.0026 * k), waves = mk(G.HTN, 14, '#ffd0d6', 0.008 * k);
+  // AFIB: the real upper chambers, conduction nodes and signals
+  const atria = ['Heart_AtriumR', 'Heart_AtriumL'].map((n) => ({ position: C3(n), material: org[n].material, scale: { setScalar: () => {} } }));
+  const saNode = T3(OMm.sa), avNode = T3(OMm.av), apex = T3(OMm.apex);
+  const nodes = [saNode, avNode].map((p) => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.004 * k, 12, 8), glow('#bff4ff', 0.9)); m.position.copy(p); G.AFIB.add(m); return m; });
+  const sig = mk(G.AFIB, 40, '#9ff0ff', 0.0032 * k), fib = mk(G.AFIB, 120, '#ffd60a', 0.0022 * k);
+  const fibP = Array.from({ length: 120 }, (_, i) => ({ a: i % 2, v: jit(0.03), w: new THREE.Vector3() }));
+  const ecgLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([heartP, V3(an.ecg.p)]), new THREE.LineDashedMaterial({ color: 0x9ff0ff, dashSize: 0.008, gapSize: 0.006, transparent: true, opacity: 0.5 }));
+  ecgLine.computeLineDistances(); G.AFIB.add(ecgLine);
+  // ASTHMA: real lungs and airways; air and medicine particles follow paths through the bronchial tree
+  const lungs = [{ position: C3('LungL') }, { position: C3('LungR') }];
+  const mouth = V3(an.mouth), trTop = T3([0, 1.47, -0.006]);
+  const airMats = [org.Trachea.material, org.Bronchi.material];
+  const paths = [], tPts = new THREE.CatmullRomCurve3([mouth, mouth.clone().lerp(trTop, 0.5).addScaledVector(F, -0.02 * k), trTop, carina]).getSpacedPoints(24);
+  const branch = (p, dir, len, g, path) => {
+    const e = p.clone().addScaledVector(dir, len), np = path.concat([e]);
+    if (g >= 4) { paths.push(new THREE.CatmullRomCurve3(np).getSpacedPoints(40)); return; }
+    for (const s of [-1, 1]) branch(e, dir.clone().applyAxisAngle(F, s * (0.45 + seed() * 0.25)).applyAxisAngle(Ub, (seed() - 0.5) * 0.6).normalize(), len * 0.72, g + 1, np);
+  };
+  for (const lg of lungs) branch(carina, lg.position.clone().sub(carina).normalize(), 0.04 * k, 1, tPts.slice());
+  const air = mk(G.ASTHMA, 320, '#e6f6ff', 0.0024 * k), med = mk(G.ASTHMA, 160, '#5ef2d6', 0.0026 * k);
+  const pAir = Array.from({ length: 320 }, () => ({ p: Math.floor(seed() * paths.length), o: seed(), j: jit(0.004) }));
+  const pMed = Array.from({ length: 160 }, () => ({ p: Math.floor(seed() * paths.length), o: seed() * 0.35, j: jit(0.004) }));
+  // device signal rings + packet (shared)
+  const rings = []; for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0011, 6, 48), glow('#9fe0ff', 0)); r.visible = false; root.add(r); rings.push(r); }
+  const packet = new THREE.Mesh(new THREE.SphereGeometry(0.0055, 12, 8), glow('#bfe9ff', 0)); packet.visible = false; root.add(packet);
+  const cgm = { p: V3(an.cgm.p), n: V3(an.cgm.n).normalize() }, pump = { p: V3(an.pump.p), n: V3(an.pump.n).normalize() };
+  const watch = { p: V3(an.watch.p), n: V3(an.watch.n).normalize() }, ecg = { p: V3(an.ecg.p), n: V3(an.ecg.n).normalize() }, inhaler = { p: V3(an.inhaler.p), top: V3(an.inhaler.top), n: new THREE.Vector3(0, 1, 0) };
+  const arc = new THREE.QuadraticBezierCurve3(cgm.p.clone().addScaledVector(cgm.n, 0.01), cgm.p.clone().lerp(pump.p, 0.5).add(new THREE.Vector3(0, 0.22, 0.12)), pump.p.clone().addScaledVector(pump.n, 0.01));
+  const arcLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(arc.getPoints(40)), new THREE.LineDashedMaterial({ color: 0x8fd3ff, dashSize: 0.01, gapSize: 0.008, transparent: true, opacity: 0 }));
+  arcLine.computeLineDistances(); arcLine.visible = false; root.add(arcLine);
+  return { root, an, A, k, skin, xray, inner, G, dev, curves, heart, heartMat, vesselMat, pancreasMat, stomach, portalPts, cgm, pump, watch, ecg, inhaler, mouth, org, heartBeat, breathe,
+    pancreasP: C3('Pancreas'), lungC: { L: C3('LungL'), R: C3('LungR') },
+    glu, ins, gut, depot, isf, pGlu: mkP(700), pIns: mkP(320), pGut: Array.from({ length: 140 }, () => ({ u: seed(), v: 0.5 + seed(), j: jit(0.01) })), pDep: cloud(160, 0.014), pIsf: cloud(60, 0.01),
+    rbc, pRbc: mkP(700), waves, wave: [], atria, nodes, saNode, avNode, apex, sig, fib, fibP, lungs, airMats, paths, air, pAir, med, pMed, medT: 99,
+    rings, packet, arc, arcLine, watchCtx, watchTex, ecgLed, inhLed, morphs, inhPose, inhBase, mouthpiece, mist: mk(root, 50, '#eef8ff', 0.0028), pMist: Array.from({ length: 50 }, () => ({ d: jit(0.03), o: seed() })), puff: null };
+}
+/* organ look: wet tissue with a soft rim; each trial brings its own organs forward */
+const TISSUE = { Heart_AtriumL: '#8f2a33', Heart_AtriumR: '#7c2840', Heart_Ventricles: '#9a2f35', Coronary: '#d9b45c', Aorta: '#b8282f', PulmTrunk: '#4d5fae', VenaCava: '#3f4f96',
+  Trachea: '#e9d6c4', Bronchi: '#ecd8c6', Esophagus: '#c4877a', Stomach: '#d6958a', Duodenum: '#d59a80', Pancreas: '#e4b682', Spleen: '#6e2838', Gallbladder: '#4b7d39',
+  KidneyL: '#86342e', KidneyR: '#86342e', Bladder: '#d9b89a', Colon: '#cf9a84', SmallInt: '#dda292', LungL: '#e7a3a0', LungR: '#e7a3a0', Liver: '#6f2620' };
+function organMat(n) {
+  const col = new THREE.Color(TISSUE[n] || '#c99');
+  const m = new THREE.MeshPhysicalMaterial({ color: col, roughness: /Lung/.test(n) ? 0.7 : 0.38, clearcoat: /Lung|Bronchi|Trachea/.test(n) ? 0.2 : 0.7, clearcoatRoughness: 0.22,
+    sheen: 0.5, sheenRoughness: 0.5, sheenColor: col.clone().lerp(new THREE.Color('#ffffff'), 0.4), emissive: col.clone().multiplyScalar(0.18), transparent: true, side: /Lung/.test(n) ? THREE.DoubleSide : THREE.FrontSide });
+  m.userData.base = col.clone(); m.userData.u = { uC: { value: 0 }, uR: { value: 0.0013 } };
+  if (/Bronchi|Trachea/.test(n)) m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, m.userData.u); sh.vertexShader = 'uniform float uC; uniform float uR;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed -= normalize(objectNormal) * uR * uC;'); };
+  return m;
+}
+const OG = { heart: ['Heart_AtriumL', 'Heart_AtriumR', 'Heart_Ventricles'], lungs: ['LungL', 'LungR'], airway: ['Trachea', 'Bronchi'], vessels: ['Aorta', 'VenaCava', 'PulmTrunk'],
+  abdomen: ['Liver', 'Stomach', 'Duodenum', 'Pancreas', 'Spleen', 'Gallbladder', 'SmallInt', 'Colon', 'Esophagus', 'Bladder', 'KidneyL', 'KidneyR'] };
+const EMPH = {
+  T1D: { Pancreas: 1, Liver: 0.95, Stomach: 0.95, Duodenum: 0.95, Gallbladder: 0.95, Spleen: 0.7, SmallInt: 0.55, Colon: 0.5, heart: 0.5, Coronary: 0.5, lungs: 0.1, airway: 0.12, vessels: 0.7, abdomen: 0.45 },
+  HTN: { heart: 1, Coronary: 1, vessels: 0.8, KidneyL: 1, KidneyR: 1, lungs: 0.1, airway: 0.12, abdomen: 0.18 },
+  AFIB: { heart: 1, Coronary: 1, vessels: 0.75, lungs: 0.1, airway: 0.12, abdomen: 0.14 },
+  ASTHMA: { lungs: 0.34, airway: 1, heart: 0.5, Coronary: 0.45, vessels: 0.45, abdomen: 0.14 } };
+function applyTrial3D() {
+  if (!P) return;
+  for (const [d, list] of Object.entries(P.dev)) for (const o of list) o.visible = U.devices.includes(d);
+  for (const id of Object.keys(P.G)) if (id !== 'common') P.G[id].visible = id === trial;
+  P.vesselMat.opacity = { T1D: 0.5, HTN: 0.55, AFIB: 0.22, ASTHMA: 0.12 }[trial];
+  const E = EMPH[trial];
+  for (const [n, o] of Object.entries(P.org)) {
+    const grp = Object.keys(OG).find((g) => OG[g].includes(n)), v = E[n] ?? E[grp] ?? 0.3, lung = /Lung/.test(n);
+    o.material.opacity = v; o.material.depthWrite = !lung && v > 0.85; o.visible = v > 0.04;
+    o.material.emissive.copy(o.material.userData.base).multiplyScalar(0.12 + 0.1 * v);
+  }
+  P.arcLine.visible = trial === 'T1D';
+  if (P.puff) { P.puff = null; setPuffPose(0); }
+  const d = devPoint(); for (const r of P.rings) { r.position.copy(d.p).addScaledVector(d.n, 0.006); r.lookAt(r.position.clone().add(d.n)); }
+}
+const devPoint = () => trial === 'HTN' ? P.watch : trial === 'AFIB' ? P.ecg : trial === 'ASTHMA' ? { p: P.inhaler.top, n: P.inhaler.n } : P.cgm;
+function applyView(instant) {
+  if (!P) return;
+  const x = view === 'xray';
+  for (const o of P.skin) o.visible = !x;
+  for (const o of P.dev.ECG) { o.visible = trial === 'AFIB'; o.material.transparent = x; o.material.opacity = x ? 0.55 : 1; o.material.depthWrite = !x; }
+  for (const o of P.xray) o.visible = x;
+  P.inner.visible = x;
+  if (instant) xr = x ? 1 : 0;
+}
+
+/* ---------- simulation ---------- */
+function liveParticipant() { return TR.participant(profile, rng(1), 0); }
+function recompute(withCohort = true) {
+  trace = TR.simulate(liveParticipant(), cfg, { trace: true, events: EVENTS[trial], days: 1 });
+  drawChartBase();
+  if (withCohort) queueCohort();
+}
+let wk = null, cohortId = 0, cohortTimer = null;
+try { wk = new Worker('./worker.js', { type: 'module' }); wk.onmessage = (e) => { if (e.data.id === cohortId) showCohort(e.data.res); }; } catch (e) { wk = null; }
+function queueCohort() {
+  clearTimeout(cohortTimer); $('busy').classList.add('on'); $('cohortInfo').textContent = 'Re-running the virtual trial…';
+  cohortTimer = setTimeout(() => {
+    cohortId++;
+    if (wk) wk.postMessage({ id: cohortId, trial, cfg: { ...cfg } });
+    else showCohort(runCohort(trial, cfg));
+  }, 160);
+}
+let lastR = null;
+function showCohort(r) {
+  lastR = r;
+  const E = TR.endpoint, [lo, hi] = E.domain, pct = (v) => Math.max(2, Math.min(100, (v - lo) / (hi - lo) * 100));
+  $('busy').classList.remove('on');
+  $('cohortInfo').textContent = `${cfg.n} participants × 7 days · simulated in ${Math.max(1, Math.round(r.ms))} ms`;
+  $('tirA').textContent = E.fmt(r.A.m); $('tirB').textContent = E.fmt(r.B.m);
+  $('barA').style.width = pct(r.A.m) + '%'; $('barB').style.width = pct(r.B.m) + '%';
+  const sg = (v) => ((v >= 0) === (E.better === 'higher') ? '+' : '−') + Math.abs(v).toFixed(1);
+  $('diff').textContent = sg(r.diff);
+  $('diffText').textContent = r.diff >= 0 ? E.diffText : E.diffText + ' (worse than placebo)';
+  $('ci').textContent = E.better === 'higher' ? `${sg(r.lo)} to ${sg(r.hi)} ${E.diffUnit}` : `${sg(r.hi)} to ${sg(r.lo)} ${E.diffUnit}`;
+  $('pv').textContent = r.p < 0.001 ? 'Very unlikely · < 0.001' : r.p < 0.05 ? `Unlikely · ${r.p.toFixed(3)}` : `Possible · ${r.p.toFixed(2)}`;
+  $('hy').textContent = `${r.safA} / ${r.safB}`;
+  const pw = Math.round(r.power * 100);
+  $('pw').textContent = pw + '%'; $('pw2').textContent = pw + '%';
+  const ok = r.p < 0.05 && r.diff > 0, col = ok && r.power >= 0.8 ? css('--green') : ok ? css('--orange') : css('--red');
+  $('ringArc').style.stroke = col; $('ringArc').style.strokeDashoffset = 201 * (1 - r.power);
+  const labels = { child: 'Children', adult: 'Adults', older: 'Older adults' }, best = Math.max(...Object.values(r.sub).map(Math.abs), 1e-6);
+  const weak = Object.entries(r.sub).filter(([, v]) => v < r.diff * 0.6).map(([kk]) => labels[kk].toLowerCase());
+  const amount = `${Math.abs(r.diff).toFixed(1)} ${E.diffUnit}`;
+  if (ok && r.power >= 0.8) { $('vtitle').textContent = 'Likely to succeed'; $('vbody').textContent = `The drug ${U.gain(amount)}. ${pw}% chance of a clear result.`; }
+  else if (ok) { $('vtitle').textContent = 'Positive, but fragile'; $('vbody').textContent = `Benefit shows, but only ${pw}% chance of repeating it. Enrol more participants.`; }
+  else { $('vtitle').textContent = 'Not conclusive yet'; $('vbody').textContent = `At ${cfg.n} participants the benefit could be chance. Raise the dose or enrol more.`; }
+  if (weak.length && ok) $('vbody').textContent += ` Smallest gain in ${weak.join(' and ')}.`;
+  if (r.safA > r.safB * 1.5 + 3) $('vbody').textContent += ` Watch safety: ${r.safA} vs ${r.safB} ${TR.safety.name.toLowerCase()} events.`;
+  $('subg').innerHTML = Object.entries(r.sub).map(([kk, v]) => `<div class="sub"><span>${labels[kk]}</span><div class="t"><i style="width:${Math.max(2, Math.min(100, Math.abs(v) / best * 100))}%;background:${v < r.diff * 0.6 ? css('--orange') : css('--blue')}"></i></div><b class="num">${sg(v)}</b></div>`).join('');
+  const svg = $('dots'), W = svg.clientWidth || 300, H = 60, x = (v) => 14 + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * (W - 28);
+  let s = '';
+  for (const v of E.ticks) s += `<line x1="${x(v)}" x2="${x(v)}" y1="0" y2="${H - 14}" stroke="currentColor" stroke-opacity=".08"/><text x="${x(v)}" y="${H - 2}" font-size="10" text-anchor="middle" fill="currentColor" fill-opacity=".45">${v}${E.unit === '%' ? '%' : ''}</text>`;
+  const j = rng(3);
+  for (const [, v] of r.placebo) s += `<circle cx="${x(v).toFixed(1)}" cy="${(28 + j() * 14).toFixed(1)}" r="2.6" fill="${css('--plac')}"/>`;
+  for (const [, v] of r.drug) s += `<circle cx="${x(v).toFixed(1)}" cy="${(6 + j() * 14).toFixed(1)}" r="2.6" fill="${css('--blue')}" fill-opacity=".85"/>`;
+  svg.innerHTML = s;
+}
+
+/* ---------- chart ---------- */
+const chart = $('chart'), cctx = chart.getContext('2d');
+let base = null, spec = null;
+function drawChartBase() {
+  if (!trace) return;
+  const dpr = Math.min(devicePixelRatio, 2), W = chart.clientWidth, H = chart.clientHeight; if (!W) return;
+  spec = U.chart(trace.trace);
+  chart.width = W * dpr; chart.height = H * dpr;
+  base = document.createElement('canvas'); base.width = chart.width; base.height = chart.height;
+  const c = base.getContext('2d'); c.scale(dpr, dpr);
+  const sub = css('--ter'), blue = css('--blue'), S = spec;
+  const Lm = 30, R = 4, top = 4, gh = H - 46, x = (m) => Lm + m / 1440 * (W - Lm - R), y = (g) => top + gh - (Math.max(S.lo, Math.min(S.hi, g)) - S.lo) / (S.hi - S.lo) * gh;
+  c.fillStyle = 'rgba(52,199,89,.10)'; c.beginPath(); c.roundRect(Lm, y(S.band[1]), W - Lm - R, y(S.band[0]) - y(S.band[1]), 4); c.fill();
+  const shade = (arr, col) => { if (!arr) return; c.fillStyle = col; let s0 = -1; for (let m = 0; m <= 1440; m++) { const e = m < 1440 && arr[m]; if (e && s0 < 0) s0 = m; if (!e && s0 >= 0) { c.fillRect(x(s0), top, x(m) - x(s0), gh); s0 = -1; } } };
+  shade(S.shade, S.shadeColor); shade(S.shade2, S.shade2Color);
+  c.font = '500 10px Inter, sans-serif'; c.fillStyle = sub; c.textAlign = 'right';
+  for (const g of S.ticks) c.fillText(g, Lm - 6, y(g) + 3);
+  c.textAlign = 'center';
+  for (let h = 0; h <= 24; h += 3) c.fillText(String(h % 24).padStart(2, '0') + ':00', Math.min(W - 18, Math.max(Lm + 14, x(h * 60))), H - 2);
+  const ib = H - 38, ih = 22;
+  if (S.bars) { c.fillStyle = S.barColor; const b0 = S.barBase || 0; for (let m = 0; m < 1440; m += 5) { const hh = Math.min(ih, Math.max(0, (S.bars[m] - b0) / (S.barMax - b0)) * ih); if (hh > 0.3) c.fillRect(x(m), ib + ih - hh, Math.max(1, x(5) - x(0) - 0.6), hh); } }
+  if (S.marks) { c.fillStyle = S.markColor; for (let m = 0; m < 1440; m++) if (S.marks[m] > 0.05) { const hh = Math.min(ih, 8 + S.marks[m] * 3); c.beginPath(); c.roundRect(x(m) - 1.5, ib + ih - hh, 3, hh, 1.5); c.fill(); } }
+  c.strokeStyle = blue; c.globalAlpha = 0.22; c.lineWidth = 2; c.lineJoin = 'round'; c.beginPath();
+  for (let m = 0; m < 1440; m += S.step) { const g = S.main[m]; m ? c.lineTo(x(m), y(g)) : c.moveTo(x(m), y(g)); } c.stroke(); c.globalAlpha = 1;
+  base.meta = { Lm, R, top, gh, x, y, W, H, dpr, blue };
+}
+function drawChart() {
+  if (!base || !spec) return;
+  const { x, y, H, dpr, top, blue } = base.meta, T = Math.floor(simT), S = spec;
+  cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, chart.width, chart.height); cctx.drawImage(base, 0, 0); cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (S.ghost) { cctx.strokeStyle = css('--ter'); cctx.lineWidth = 1.25; cctx.setLineDash([2, 3]); cctx.beginPath(); for (let m = 0; m <= T; m += 3) { const g = S.ghost[m]; m ? cctx.lineTo(x(m), y(g)) : cctx.moveTo(x(m), y(g)); } cctx.stroke(); cctx.setLineDash([]); }
+  cctx.strokeStyle = blue; cctx.lineWidth = 2.5; cctx.lineJoin = 'round'; cctx.beginPath();
+  for (let m = 0; m <= T; m += S.step) { const g = S.main[m]; m ? cctx.lineTo(x(m), y(g)) : cctx.moveTo(x(m), y(g)); } cctx.stroke();
+  if (S.dots) { cctx.fillStyle = blue; for (let m = 0; m <= T; m += 30) if (S.dots[m]) { cctx.beginPath(); cctx.arc(x(m), y(S.dots[m]), 2.6, 0, 7); cctx.fill(); } }
+  cctx.strokeStyle = css('--ink'); cctx.globalAlpha = 0.5; cctx.lineWidth = 1; cctx.beginPath(); cctx.moveTo(x(T), top); cctx.lineTo(x(T), H - 14); cctx.stroke(); cctx.globalAlpha = 1;
+  const g = S.main[T - (T % S.step)];
+  cctx.fillStyle = '#fff'; cctx.beginPath(); cctx.arc(x(T), y(g), 6, 0, 7); cctx.fill(); cctx.fillStyle = blue; cctx.beginPath(); cctx.arc(x(T), y(g), 4, 0, 7); cctx.fill();
+}
+let scrubbing = false;
+const scrub = (e) => { const r = chart.getBoundingClientRect(), { Lm, R } = base.meta; simT = Math.max(0, Math.min(1439, (e.clientX - r.left - Lm) / (r.width - Lm - R) * 1440)); lastTick = Math.floor(simT / U.readEvery); };
+chart.addEventListener('pointerdown', (e) => { scrubbing = true; chart.setPointerCapture(e.pointerId); scrub(e); });
+chart.addEventListener('pointermove', (e) => { if (scrubbing) scrub(e); });
+chart.addEventListener('pointerup', () => { scrubbing = false; });
+new ResizeObserver(() => drawChartBase()).observe(chart);
+
+/* ---------- heartbeat / breathing clock (real time) and live waveform ---------- */
+const beats = []; let nextBeat = 0, breathPh = 0, heartPulse = 0, beatAF = false;
+const sR = rng(99);
+function tickBeats(now, hr, af) {
+  if (now >= nextBeat) {
+    beats.push({ t: now, af, rr: 0 }); if (beats.length > 40) beats.shift();
+    let rr = 60 / Math.max(35, hr); if (af) rr *= 0.55 + 0.9 * sR();
+    if (beats.length > 1) beats[beats.length - 2].rr = now - beats[beats.length - 2].t;
+    beats[beats.length - 1].rr = rr; nextBeat = now + rr; heartPulse = 1; beatAF = af;
+    return true;
+  }
+  return false;
+}
+const gaussB = (x, m, s) => Math.exp(-((x - m) ** 2) / (2 * s * s));
+function ecgAt(t) {
+  let v = 0;
+  for (let i = beats.length - 1; i >= 0; i--) { const b = beats[i], d = t - b.t; if (d < -0.3) continue; if (d > 0.7) break;
+    if (!b.af) v += 0.12 * gaussB(d, -0.16, 0.025); v += -0.08 * gaussB(d, -0.02, 0.008) + 1.0 * gaussB(d, 0, 0.011) - 0.22 * gaussB(d, 0.03, 0.01) + 0.25 * gaussB(d, 0.26, 0.05); }
+  const last = beats[beats.length - 1];
+  if (last && last.af) v += 0.05 * Math.sin(t * 41) + 0.04 * Math.sin(t * 57 + 1.3) + 0.03 * Math.sin(t * 73 + 0.4);
+  return v;
+}
+function pressureAt(t, s, d) {
+  let b = null; for (let i = beats.length - 1; i >= 0; i--) if (beats[i].t <= t) { b = beats[i]; break; }
+  if (!b) return d; const ph = (t - b.t) / Math.max(0.3, b.rr);
+  const up = ph < 0.12 ? Math.sin(ph / 0.12 * Math.PI / 2) : Math.exp(-(ph - 0.12) * 3.2) + 0.08 * gaussB(ph, 0.38, 0.04);
+  return d + (s - d) * Math.min(1, up);
+}
+const strip = $('strip'), sctx = strip.getContext('2d');
+function drawStrip(now, tr, T) {
+  if (!U.strip) return;
+  const dpr = Math.min(devicePixelRatio, 2), W = strip.clientWidth, H = strip.clientHeight; if (!W) return;
+  if (strip.width !== W * dpr) { strip.width = W * dpr; strip.height = H * dpr; }
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, W, H);
+  sctx.strokeStyle = css('--hair'); sctx.lineWidth = 1; sctx.beginPath(); sctx.moveTo(0, H / 2); sctx.lineTo(W, H / 2); sctx.stroke();
+  const col = $('state').style.color || css('--green'); sctx.strokeStyle = col; sctx.lineWidth = 1.8; sctx.lineJoin = 'round'; sctx.beginPath();
+  const span = 4, s = tr.sbp ? tr.sbp[T] : 0, d = tr.dbp ? tr.dbp[T] : 0, rr = tr.rr ? tr.rr[T] : 15, B = tr.B ? tr.B[T] : 0;
+  for (let px = 0; px <= W; px += 1) {
+    const t = now - span + px / W * span; let yv;
+    if (U.strip === 'ecg') yv = H * 0.68 - ecgAt(t) * H * 0.55;
+    else if (U.strip === 'pressure') yv = H - 4 - (pressureAt(t, s, d) - 50) / 150 * (H - 8);
+    else { const ph = (t * rr / 60) % 1, insp = 0.38 + B * 0.1; let f = ph < insp ? Math.sin(ph / insp * Math.PI) : -Math.sin((ph - insp) / (1 - insp) * Math.PI) * (1 - B * 0.5); if (ph >= insp) f += B * 0.12 * Math.sin(t * 90); yv = H / 2 - f * H * 0.4; }
+    px ? sctx.lineTo(px, yv) : sctx.moveTo(px, yv);
+  }
+  sctx.stroke();
+  sctx.fillStyle = col; sctx.beginPath(); sctx.arc(W - 2, U.strip === 'ecg' ? H * 0.68 - ecgAt(now) * H * 0.55 : H / 2, 2.5, 0, 7); sctx.fill();
+}
+
+/* ---------- readouts ---------- */
+let lastPanel = 0, hudData = null;
+function updatePanel(T) {
+  const h = hudData = U.hud(trace.trace, T, css);
+  $('hudLabel').textContent = h.label; $('g').textContent = h.value; $('g').parentElement.classList.toggle('long', h.value.length > 4); $('hudUnit').textContent = h.unit;
+  $('arrow').textContent = h.arrow; $('arrow').style.color = h.color;
+  $('state').style.color = h.color; $('state').lastElementChild.textContent = h.status;
+  h.minis.forEach(([v, l], i) => { $('m' + i).textContent = v; $('m' + i + 'l').textContent = l; });
+  $('clock').firstChild.nodeValue = hhmm(T);
+}
+function drawMonitor(T, now) {
+  if (!monCtx || !hudData) return;
+  const c = monCtx, h = hudData, tr = trace.trace;
+  c.fillStyle = '#05080d'; c.fillRect(0, 0, 1024, 800);
+  c.fillStyle = '#8a96a8'; c.font = '600 34px Inter, sans-serif'; c.fillText(h.monTitle, 44, 74);
+  c.fillStyle = h.mon; c.font = `700 ${h.value.length > 5 ? 150 : 210}px Inter, sans-serif`; c.fillText(h.value, 34, 280);
+  const x0 = 44, w = 630, y0 = 340, hh = 250;
+  c.strokeStyle = h.mon; c.lineWidth = 6; c.lineJoin = 'round'; c.beginPath();
+  if (U.strip === 'ecg') { for (let px = 0; px <= w; px += 3) { const yv = y0 + hh * 0.62 - ecgAt(now - 3 + px / w * 3) * hh * 0.5; px ? c.lineTo(x0 + px, yv) : c.moveTo(x0, yv); } c.stroke(); c.fillStyle = '#8a96a8'; c.font = '500 28px Inter, sans-serif'; c.fillText('Lead I · live', 44, 648); }
+  else {
+    const S = spec, y = (v) => y0 + hh - (Math.max(S.lo, Math.min(S.hi, v)) - S.lo) / (S.hi - S.lo) * hh;
+    c.save(); c.fillStyle = 'rgba(48,209,88,.13)'; c.fillRect(x0, y(S.band[1]), w, y(S.band[0]) - y(S.band[1])); c.restore();
+    c.strokeStyle = h.mon; c.beginPath(); const s0 = Math.max(0, T - 180); for (let m = s0; m <= T; m += 3) { const px = x0 + (m - (T - 180)) / 180 * w; m === s0 ? c.moveTo(px, y(S.main[m])) : c.lineTo(px, y(S.main[m])); } c.stroke();
+    c.fillStyle = '#8a96a8'; c.font = '500 28px Inter, sans-serif'; c.fillText('Last 3 hours', 44, 648);
+  }
+  c.fillStyle = '#1a2230'; c.fillRect(722, 30, 3, 740);
+  h.monRows.forEach(([lab, val, cc], i) => { const yy = 84 + i * 180; c.fillStyle = '#8a96a8'; c.font = '600 30px Inter, sans-serif'; c.fillText(lab, 756, yy); c.fillStyle = cc; c.font = '700 76px Inter, sans-serif'; c.fillText(val, 756, yy + 82); });
+  monitorTex.needsUpdate = true;
+  if (trial === 'HTN' && P && P.watchCtx) {
+    const w2 = P.watchCtx; w2.fillStyle = '#000'; w2.fillRect(0, 0, 256, 256);
+    w2.fillStyle = '#8a96a8'; w2.font = '600 22px Inter, sans-serif'; w2.textAlign = 'center'; w2.fillText('BP', 128, 62);
+    w2.fillStyle = h.mon; w2.font = '700 54px Inter, sans-serif'; w2.fillText(h.value, 128, 136);
+    w2.fillStyle = '#ff6482'; w2.font = '600 26px Inter, sans-serif'; w2.fillText('♥ ' + Math.round(tr.hr[T]), 128, 190); w2.textAlign = 'left';
+    P.watchTex.needsUpdate = true;
+  }
+}
+
+/* ---------- callouts ---------- */
+const chips = {};
+function chip(id, html) { let d = chips[id]; if (!d) { d = document.createElement('div'); d.className = 'chip glass'; document.body.appendChild(d); chips[id] = d; } if (d._h !== html) { d.innerHTML = html; d._h = html; } d._on = true; d.style.display = ''; return d; }
+const tmpV = new THREE.Vector3();
+function placeChip(d, p, left) {
+  tmpV.copy(p).project(camera);
+  const r = stage.getBoundingClientRect(), sx = r.left + (tmpV.x + 1) / 2 * r.width, sy = r.top + (1 - tmpV.y) / 2 * r.height;
+  const vis = tmpV.z < 1 && sx > 0 && sx < r.right && sy > 70 && sy < r.bottom;
+  d.style.opacity = vis ? 1 : 0; d.classList.toggle('l', !!left);
+  d._x = left ? sx - d.offsetWidth - 20 : sx + 20; d._y = sy - d.offsetHeight / 2;
+}
+function layoutChips() {
+  const box = Object.values(chips).filter(d => d._on).sort((a, b) => a._y - b._y);
+  for (let i = 0; i < box.length; i++) for (let j = 0; j < i; j++) { const a = box[j], b = box[i]; if (a._x < b._x + b.offsetWidth && b._x < a._x + a.offsetWidth && b._y < a._y + a.offsetHeight + 6) b._y = a._y + a.offsetHeight + 6; }
+  for (const d of box) d.style.transform = `translate(${d._x}px, ${d._y}px)`;
+  for (const d of Object.values(chips)) if (!d._on) d.style.display = 'none';
+}
+function callouts(tr, T) {
+  for (const d of Object.values(chips)) d._on = false;
+  const xv = xr > 0.5;
+  if (trial === 'T1D') {
+    const g = tr.cgm[T - (T % 5)], rt = tr.rate[T], bol = tr.bolus.slice(Math.max(0, T - 10), T + 1).reduce((a, b) => a + b, 0);
+    placeChip(chip('cgm', `<small>Glucose sensor</small>${g.toFixed(1)} mmol/L`), P.cgm.p, false);
+    placeChip(chip('pump', `<small>Insulin pump</small>${bol > 0.05 ? 'Bolus ' + bol.toFixed(1) + ' U' : rt < 0.01 ? 'Paused · low ahead' : rt.toFixed(2) + ' U/h'}`), P.pump.p, true);
+    if (xv) placeChip(chip('panc', `<small>Pancreas</small>Makes no insulin`), P.pancreasP, true);
+    if (xv && tr.gut[T] > 2) placeChip(chip('gut', `<small>Digesting</small>${tr.gut[T].toFixed(0)} g carbs left`), P.stomach.position, false);
+  } else if (trial === 'HTN') {
+    placeChip(chip('watch', `<small>BP watch</small>${hudData.value} mmHg`), P.watch.p, false);
+    if (xv) { const s = tr.sbp[T]; placeChip(chip('art', `<small>Arteries</small>${s >= 140 ? 'Under high pressure' : s < 100 ? 'Low pressure' : 'Normal pressure'}`), P.curves[0].pts[115], true);
+      placeChip(chip('hrt', `<small>Heart</small>${Math.round(tr.hr[T])} beats a minute`), P.A.heart, false); }
+  } else if (trial === 'AFIB') {
+    const af = tr.af[T];
+    placeChip(chip('ecg', `<small>ECG patch</small>${af ? 'AFib' : 'Normal rhythm'} · ${hudData.value} bpm`), P.ecg.p, true);
+    if (xv) { placeChip(chip('atr', `<small>Upper chambers</small>${af ? 'Quivering, no real beat' : 'Squeezing in rhythm'}`), P.atria[0].position, true);
+      placeChip(chip('ven', `<small>Lower chambers</small>${af ? 'Irregular beat' : 'Regular beat'}`), P.apex, false); }
+  } else {
+    let p = 0; for (let m = 0; m <= T; m++) p += tr.puff[m];
+    placeChip(chip('inh', `<small>Smart inhaler</small>${p} rescue puff${p === 1 ? '' : 's'} today`), P.mouthpiece ? P.mouthpiece.getWorldPosition(new THREE.Vector3()) : P.inhaler.top, true);
+    if (xv) { const B = tr.B[T]; placeChip(chip('air', `<small>Airways</small>${B > 0.12 ? 'Narrowed ' + Math.round(Math.min(1, B) * 55) + '%' : 'Open'}`), P.A.carina, false);
+      placeChip(chip('lng', `<small>Lungs</small>${Math.round(tr.rr[T])} breaths a minute`), P.lungs[1].position, true); }
+  }
+  layoutChips();
+}
+
+/* ---------- toast + undo ---------- */
+let toastT = 0, history = [];
+function toast(msg, undoable) { $('toastMsg').textContent = msg; $('undo').hidden = !undoable; $('toast').classList.add('on'); toastT = performance.now() + (undoable ? 4500 : 2400); }
+function snapshot() { history.push({ trial, cfg: { ...cfg }, events: EVENTS[trial].slice(), preset: PRESET[trial] }); if (history.length > 40) history.shift(); }
+function undo() { const s = history.pop(); if (!s) return; if (s.trial !== trial) setTrial(s.trial, true); Object.assign(cfg, s.cfg); EVENTS[trial] = s.events; PRESET[trial] = s.preset; syncInputs(); recompute(); toast('Change undone', false); }
+$('undo').addEventListener('click', undo);
+
+/* ---------- puff action: raise inhaler to the mouth, inhale, lower ---------- */
+const PUFF = { up: 1.0, hold: 1.8, down: 1.0 };
+const ease = (x) => x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2;
+function startPuff() { if (!P || !P.inhPose.length) return; P.puff = { t: 0, misted: false }; P.medT = -(PUFF.up + 0.25); }
+const _G = new THREE.Matrix4(), _P = new THREE.Vector3(), _Q = new THREE.Quaternion(), _S = new THREE.Vector3(), _inv = new THREE.Matrix4();
+function setPuffPose(s) {   // s: 0 seated, 0.5 halfway, 1 at the mouth
+  for (const { m, mid, up } of P.morphs) { const w = m.morphTargetInfluences; if (mid >= 0) w[mid] = s < 0.5 ? 2 * s : 2 - 2 * s; w[up] = mid >= 0 ? (s < 0.5 ? 0 : 2 * s - 1) : s; }
+  const [a, b] = s < 0.5 ? [P.inhPose[0], P.inhPose[1]] : [P.inhPose[1], P.inhPose[2]], u = s < 0.5 ? 2 * s : 2 * s - 1;
+  _P.lerpVectors(a.p, b.p, u); _Q.slerpQuaternions(a.q, b.q, u); _S.lerpVectors(a.sc, b.sc, u);
+  _G.compose(_P, _Q, _S).multiply(_inv.copy(P.inhPose[0].M).invert());
+  for (const { o, M } of P.inhBase) { o.matrixAutoUpdate = false; o.matrix.multiplyMatrices(_G, M); o.matrixWorldNeedsUpdate = true; }
+}
+function tickPuff(dt) {
+  if (!P || !P.puff) return;
+  const f = P.puff; f.t += dt; const T1 = PUFF.up, T2 = T1 + PUFF.hold, T3 = T2 + PUFF.down;
+  const s = f.t < T1 ? ease(f.t / T1) : f.t < T2 ? 1 : f.t < T3 ? 1 - ease((f.t - T2) / PUFF.down) : 0;
+  setPuffPose(s);
+  // mist: a short cloud from the mouthpiece as the canister is pressed
+  let n = 0; const mt = f.t - T1 - 0.15;
+  if (mt > 0 && mt < 1.1 && P.mouthpiece) {
+    P.mouthpiece.geometry.computeBoundingSphere(); const c = P.mouthpiece.geometry.boundingSphere.center.clone().applyMatrix4(P.mouthpiece.matrixWorld);
+    for (const m of P.pMist) { const k = Math.min(1, mt * 2 + m.o * 0.3); Pv.copy(c).addScaledVector(m.d, k); setInst(P.mist, n++, Pv, P.mist.userData.s * (1 + 2 * k) * Math.max(0, 1 - mt / 1.1)); }
+  }
+  P.mist.count = n; P.mist.instanceMatrix.needsUpdate = true;
+  if (f.t >= T3) { P.puff = null; setPuffPose(0); }
+}
+
+/* ---------- frame loop ---------- */
+const clock = new THREE.Clock(); const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), Pv = new THREE.Vector3();
+let lastTick = -1, pulseT = 9, lastEvMin = -1, monT = 0, rtNow = 0;
+const setInst = (mesh, i, pos, s) => { S.setScalar(s); M4.compose(pos, Q, S); mesh.setMatrixAt(i, M4); };
+function flowParticles(mesh, list, n, flow) {
+  for (let i = 0; i < n; i++) { const p = list[i]; p.u = (p.u + flow * p.v / Math.max(0.2, P.curves[p.c].len) * 0.12) % 1; Pv.copy(at(P.curves[p.c].pts, p.u)).add(p.j); setInst(mesh, i, Pv, mesh.userData.s); }
+  mesh.count = n; mesh.instanceMatrix.needsUpdate = true;
+}
+function frame() {
+  const dt = Math.min(0.05, clock.getDelta()), now = performance.now(); rtNow += dt;
+  if (playing && trace && !scrubbing) { simT += dt * speed; if (simT >= 1440) simT -= 1440; }
+  const T = Math.floor(simT);
+  if (camGoal) { camera.position.lerp(camGoal.p, 0.075); controls.target.lerp(camGoal.t, 0.075); if (camera.position.distanceTo(camGoal.p) < 0.005) camGoal = null; }
+  controls.update(); keepInside();
+  xr += ((view === 'xray' ? 1 : 0) - xr) * Math.min(1, dt * 4.5);
+  scene.background.copy(bgDay).lerp(bgNight, xr);
+  for (const m of roomMats) { m.color.copy(m.userData.c0).multiplyScalar(1 - 0.86 * xr); if (m.userData.e0) m.emissive.copy(m.userData.e0).multiplyScalar(1 - 0.85 * xr); }
+  hemi.intensity = 0.55 * (1 - 0.7 * xr); sun.intensity = 2.4 * (1 - 0.8 * xr); win.intensity = 7 * (1 - 0.8 * xr); ceil.intensity = 3.2 * (1 - 0.8 * xr); key.intensity = 3.2 * (1 - 0.85 * xr);
+  scene.environmentIntensity = 0.7 * (1 - 0.55 * xr); fill.intensity = 0.6 * (1 - 0.9 * xr);
+  xrKey.intensity = 2.4 * xr; xrFill.intensity = 0.9 * xr; xrKey.position.copy(camera.position).add(new THREE.Vector3(0.4, 0.8, 0.2)); xrKey.target.position.copy(controls.target);
+  tickPuff(dt);
+  if (P && trace) {
+    const tr = trace.trace, k = P.k;
+    xrayMat.uniforms.uK.value = xr;
+    const hr = U.hr(tr, T), af = U.af(tr, T), beat = tickBeats(rtNow, hr, af);
+    heartPulse *= Math.exp(-dt * 9);
+    // device readings: rings + packet
+    const tick = Math.floor(simT / U.readEvery);
+    if (tick !== lastTick) { if (lastTick >= 0 && playing) pulseT = 0; lastTick = tick; }
+    pulseT += dt;
+    P.rings.forEach((r, i) => { const a = pulseT * 1.4 - i * 0.18, on = a > 0 && a < 1; r.visible = on; r.material.opacity = on ? (1 - a) * 0.9 : 0; r.scale.setScalar(0.4 + Math.min(1, Math.max(0, a)) * 2.2); });
+    const pk = Math.min(1, pulseT / 0.9); P.packet.visible = trial === 'T1D' && pk < 1; P.packet.material.opacity = 1; P.packet.position.copy(P.arc.getPoint(pk));
+    P.arcLine.material.opacity = pk < 1 ? 0.55 : 0.1;
+    if (P.ecgLed) P.ecgLed.color.set(beat || heartPulse > 0.6 ? (af ? '#ff453a' : '#30d158') : '#0b2a14');
+    // event toasts
+    const evT1 = trial === 'T1D' && tr.bolus[T] > 0.05, evAs = trial === 'ASTHMA' && tr.puff[T] > 0;
+    if ((evT1 || evAs) && T !== lastEvMin && playing) { lastEvMin = T; toast(evT1 ? `${hhmm(T)} · Pump gave ${tr.bolus[T].toFixed(1)} U of insulin` : `${hhmm(T)} · 2 rescue puffs, logged by the smart inhaler`, false); if (evAs) startPuff(); }
+    if (P.inhLed) P.inhLed.color.set(P.puff ? '#64d2ff' : '#0a2a4a');
+    if (now > toastT) $('toast').classList.remove('on');
+    if (xr > 0.02) {
+      const hb = 1 + 0.08 * heartPulse;
+      P.heartBeat(1 + 0.045 * heartPulse);
+      if (trial === 'T1D') {
+        const G = tr.G[T], I = tr.I[T], flow = dt * (0.22 + (tr.ex[T] ? 0.25 : 0));
+        flowParticles(P.glu, P.pGlu, Math.min(700, Math.round(30 + 32 * G)), flow); P.glu.material.color.set(G > 10 ? '#ff9a3c' : G < 3.9 ? '#fff1c2' : '#ffc24a');
+        flowParticles(P.ins, P.pIns, Math.max(0, Math.min(320, Math.round(12 + 9 * (I - trace.Ib * 0.4)))), flow);
+        const nGut = Math.min(140, Math.round(tr.ra[T] * 220));
+        for (let i = 0; i < nGut; i++) { const p = P.pGut[i]; p.u = (p.u + dt * 0.35 * p.v) % 1; Pv.copy(at(P.portalPts, p.u)).add(p.j); setInst(P.gut, i, Pv, P.gut.userData.s); }
+        P.gut.count = nGut; P.gut.instanceMatrix.needsUpdate = true; P.stomach.material.emissive.copy(P.stomach.material.userData.base).multiplyScalar(0.2 + Math.min(0.9, tr.gut[T] / 60));
+        const nD = Math.min(160, Math.round(tr.iob[T] * 26)), dc = P.pump.p.clone().addScaledVector(P.pump.n, -0.012 * k);
+        for (let i = 0; i < nD; i++) { const p = P.pDep[i]; Pv.copy(dc).add(p.v).addScaledVector(P.pump.n, Math.sin(now / 900 + p.ph) * 0.002); setInst(P.depot, i, Pv, P.depot.userData.s); }
+        P.depot.count = nD; P.depot.instanceMatrix.needsUpdate = true;
+        const nS = Math.min(60, Math.round(tr.Gi[T] * 4)), sc = P.cgm.p.clone().addScaledVector(P.cgm.n, -0.01 * k);
+        for (let i = 0; i < nS; i++) { const p = P.pIsf[i]; Pv.copy(sc).add(p.v).addScaledVector(P.cgm.n, Math.sin(now / 700 + p.ph) * 0.0015); setInst(P.isf, i, Pv, P.isf.userData.s); }
+        P.isf.count = nS; P.isf.instanceMatrix.needsUpdate = true; P.pancreasMat.emissive.copy(P.pancreasMat.userData.base).multiplyScalar(0.2 + 0.12 * Math.sin(now / 900));
+        P.vesselMat.userData.u.uC.value = 0;
+      } else if (trial === 'HTN') {
+        const s = tr.sbp[T], hi = Math.max(0, Math.min(1, (s - 110) / 60));
+        P.vesselMat.userData.u.uC.value = -(0.25 + 0.75 * hi) * (0.6 + 0.4 * heartPulse);
+        P.vesselMat.color.set(hi > 0.5 ? '#ff5a3c' : '#ff4b5c'); P.vesselMat.opacity = 0.4 + 0.3 * hi;
+        flowParticles(P.rbc, P.pRbc, 520, dt * (0.15 + 0.45 * hi + (tr.ex[T] ? 0.25 : 0)) * (0.7 + 0.6 * heartPulse));
+        if (beat) { for (let c = 0; c < P.curves.length; c++) P.wave.push({ c, t: 0 }); while (P.wave.length > 14) P.wave.shift(); }
+        P.wave.forEach((w, i) => { w.t += dt / 0.5; Pv.copy(at(P.curves[w.c].pts, w.t)); setInst(P.waves, i, Pv, P.waves.userData.s * (0.6 + hi) * Math.max(0, 1 - w.t)); });
+        P.waves.count = P.wave.length; P.waves.instanceMatrix.needsUpdate = true; P.wave = P.wave.filter(w => w.t < 1);
+      } else if (trial === 'AFIB') {
+        P.vesselMat.userData.u.uC.value = 0;
+        const sinceBeat = rtNow - (beats.length ? beats[beats.length - 1].t : 0);
+        P.atria.forEach((a, i) => { const g = af ? 0.25 + 0.9 * Math.abs(Math.sin(now / 37 + i * 2.1) * Math.sin(now / 53 + i)) : 0.2 + 0.8 * Math.exp(-((sinceBeat + 0.16) ** 2) / 0.004); a.material.emissive.copy(a.material.userData.base).lerp(AFC, af ? 0.6 : 0.3).multiplyScalar(g); });
+        P.nodes[0].material.opacity = af ? 0.15 : 0.4 + 0.6 * Math.exp(-((sinceBeat + 0.2) ** 2) / 0.002);
+        P.nodes[1].material.opacity = 0.4 + 0.6 * Math.exp(-(sinceBeat ** 2) / 0.002);
+        let ns = 0;
+        if (!af && sinceBeat < 0.45) { for (let i = 0; i < 14; i++) { const u = Math.min(1, (sinceBeat + 0.2) / 0.2) - i * 0.03; if (u <= 0) continue; Pv.copy(P.saNode).lerp(P.avNode, Math.min(1, u)); if (u > 1) Pv.lerp(P.apex, Math.min(1, (u - 1) * 2)); setInst(P.sig, ns++, Pv, P.sig.userData.s); } }
+        if (sinceBeat < 0.3) { for (let i = 0; i < 12; i++) { const u = Math.min(1, sinceBeat / 0.25 - i * 0.04); if (u <= 0) continue; Pv.copy(P.avNode).lerp(P.apex, u).addScaledVector(P.A.L, (i % 2 ? 1 : -1) * 0.012 * k * u); setInst(P.sig, ns++, Pv, P.sig.userData.s); } }
+        P.sig.count = ns; P.sig.instanceMatrix.needsUpdate = true;
+        let nf = 0; if (af) for (const f of P.fibP) { f.w.set(Math.sin(now / 90 + f.v.x * 900), Math.sin(now / 70 + f.v.y * 900), Math.sin(now / 110 + f.v.z * 900)).multiplyScalar(0.012 * k); Pv.copy(P.atria[f.a].position).add(f.v.clone().multiplyScalar(0.5)).add(f.w); setInst(P.fib, nf++, Pv, P.fib.userData.s); }
+        P.fib.count = nf; P.fib.instanceMatrix.needsUpdate = true;
+      } else {
+        P.vesselMat.userData.u.uC.value = 0;
+        const B = tr.B[T], inf = tr.inf[T], rr = tr.rr[T];
+        breathPh = (breathPh + dt * rr / 60) % 1; const insp = 0.38, f = breathPh < insp ? Math.sin(breathPh / insp * Math.PI / 2) : Math.cos((breathPh - insp) / (1 - insp) * Math.PI / 2);
+        const br = 1 + 0.035 * f * (1 - 0.4 * B); P.breathe.L(br); P.breathe.R(br);
+        const hot = Math.min(1, B * 1.3 + inf * 0.35);
+        P.airMats.forEach((m) => { m.userData.u.uC.value = Math.min(0.85, B * 1.1); m.color.copy(m.userData.base).lerp(INFL, hot * 0.85); m.emissive.copy(m.color).multiplyScalar(0.15 + 0.35 * hot); });
+        const nA = Math.round(320 * (1 - 0.65 * Math.min(1, B)));
+        for (let i = 0; i < nA; i++) { const a = P.pAir[i], u = Math.min(1, Math.max(0, f * 0.9 + a.o * 0.12 - 0.02)); Pv.copy(at(P.paths[a.p], u)).add(a.j); setInst(P.air, i, Pv, P.air.userData.s); }
+        P.air.count = nA; P.air.instanceMatrix.needsUpdate = true;
+        P.medT += dt; let nm = 0;
+        if (P.medT < 4) for (const m of P.pMed) { const u = Math.min(1, P.medT / 1.6 - m.o); if (u <= 0) continue; Pv.copy(at(P.paths[m.p], u)).add(m.j); setInst(P.med, nm++, Pv, P.med.userData.s * (P.medT > 3 ? (4 - P.medT) : 1)); }
+        P.med.count = nm; P.med.instanceMatrix.needsUpdate = true;
+      }
+    }
+    if (now - lastPanel > 150) { lastPanel = now; updatePanel(T); }
+    callouts(tr, T);
+    if (now - monT > 120) { monT = now; drawMonitor(T, rtNow); }
+    drawStrip(rtNow, tr, T);
+    drawChart();
+  }
+  gtao.enabled = xr < 0.4;
+  composer.render(dt);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- scenario controls (built per trial) ---------- */
+function paintRange(el) { el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); }
+const allCtrls = () => [...U.sections.flatMap(s => s.items), ...U.advanced, { k: 'n', type: 'range', label: 'Participants randomized', min: 40, max: 300, step: 20, fmt: (v) => v + ' people' }];
+function ctrlHTML(c) {
+  if (c.type === 'switch') return `<label class="row" id="r-${c.k}"><span class="k">${c.label}</span><span class="sw"><input id="c-${c.k}" type="checkbox"><i></i></span></label>`;
+  return `<label class="row col" id="r-${c.k}"><span class="top">${c.label}<output id="o-${c.k}"></output></span><input id="c-${c.k}" type="range" min="${c.min}" max="${c.max}" step="${c.step}"></label>`;
+}
+function buildScenario() {
+  $('scen').innerHTML = U.sections.map(s => `<div class="sect"><h3>${s.title}</h3><div class="list">${s.items.map(ctrlHTML).join('')}</div></div>`).join('') +
+    `<details class="more"><summary>${U.advanced.length ? 'Pump algorithm and trial size' : 'Trial size'}</summary><div class="list">${[...U.advanced, allCtrls().at(-1)].map(ctrlHTML).join('')}</div></details>`;
+  $('presets').innerHTML = U.presets.map(p => `<button data-v="${p.id}">${p.label}</button>`).join('');
+  for (const c of allCtrls()) {
+    const el = $('c-' + c.k);
+    if (c.type === 'switch') el.addEventListener('change', () => { snapshot(); cfg[c.k] = el.checked; PRESET[trial] = 'custom'; syncInputs(); changed(); });
+    else {
+      el.addEventListener('pointerdown', snapshot); el.addEventListener('keydown', (e) => { if (!e.repeat && e.key.startsWith('Arrow')) snapshot(); });
+      el.addEventListener('input', () => { cfg[c.k] = Number(el.value); $('o-' + c.k).textContent = c.fmt(cfg[c.k]); paintRange(el); if (c.k !== 'n' && c.k !== 'dose') { PRESET[trial] = 'custom'; syncPresetNote(); } changed(); });
+    }
+  }
+  U.events.forEach((ev, i) => { $('ev' + i).innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${EVICON[ev.icon]}</svg>${ev.label}`; });
+  $('legend').innerHTML = U.legend.map(([c, l, dash]) => `<span><i style="background:${c[0] === '-' ? `var(${c})` : c}${dash ? ';height:2px;opacity:.7' : ''}"></i>${l}</span>`).join('');
+}
+function syncPresetNote() {
+  for (const b of $('presets').children) b.setAttribute('aria-pressed', b.dataset.v === PRESET[trial]);
+  const pr = U.presets.find(p => p.id === PRESET[trial]); $('presetNote').textContent = pr ? pr.note : 'Custom scenario. Pick a preset to start again from a known day.';
+}
+function syncInputs() {
+  for (const c of allCtrls()) {
+    const el = $('c-' + c.k); if (!el) continue;
+    if (c.type === 'switch') el.checked = !!cfg[c.k]; else { el.value = cfg[c.k]; $('o-' + c.k).textContent = c.fmt(cfg[c.k]); paintRange(el); }
+    if (c.dependsOn) { el.disabled = !cfg[c.dependsOn]; $('r-' + c.k).classList.toggle('dis', !cfg[c.dependsOn]); }
+  }
+  for (const b of $('arm').children) b.setAttribute('aria-pressed', b.dataset.v === cfg.arm);
+  for (const b of $('prof').children) { b.disabled = !TR.ages.includes(b.dataset.v); b.title = b.disabled ? 'Not enrolled in this trial: adults only' : ''; b.setAttribute('aria-pressed', b.dataset.v === profile); b.textContent = U.profileLabel[b.dataset.v]; }
+  syncPresetNote();
+  $('who').textContent = `${U.profileLabel[profile].split(',')[0]} · ${cfg.arm === 'drug' ? 'study drug' : 'placebo'}`;
+}
+let recT = null;
+const changed = () => { clearTimeout(recT); recT = setTimeout(recompute, 50); };
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return; snapshot();
+  const p = U.presets.find(x => x.id === b.dataset.v), keys = new Set(U.presets.flatMap(x => Object.keys(x.set)).concat(['exercise']));
+  for (const kk of keys) cfg[kk] = TR.defaults[kk];
+  Object.assign(cfg, p.set); EVENTS[trial] = []; PRESET[trial] = p.id; syncInputs(); recompute(); toast(`${p.label} applied`, true);
+});
+
+/* ---------- trial switching ---------- */
+const menu = $('trialMenu'), tbtn = $('trialBtn');
+menu.innerHTML = ORDER.map((id, i) => `<button role="menuitemradio" data-v="${id}"><span class="ic" style="background:${ICON[id][0]}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${ICON[id][1]}"/></svg></span><span><b>${TRIALS[id].name}</b><small>${TRIALS[id].code} · ${TRIALS[id].drug}</small></span><span class="ck">✓</span></button>`).join('');
+const openMenu = (o) => { menu.hidden = !o; tbtn.setAttribute('aria-expanded', o); if (o) menu.querySelector('[aria-checked=true]')?.focus(); };
+tbtn.addEventListener('click', () => openMenu(menu.hidden));
+menu.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; openMenu(false); tbtn.focus(); if (b.dataset.v !== trial) setTrial(b.dataset.v); });
+addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('.picker')) openMenu(false); });
+menu.addEventListener('keydown', (e) => { const items = [...menu.children], i = items.indexOf(document.activeElement); if (e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); } if (e.key === 'ArrowUp') { e.preventDefault(); items[(i + items.length - 1) % items.length].focus(); } if (e.key === 'Escape') { openMenu(false); tbtn.focus(); } });
+const INSIDE = { T1D: 'glucose (gold) and insulin (blue)', HTN: 'blood pressure pulsing through the arteries', AFIB: 'the heart’s electrical signal and rhythm', ASTHMA: 'air, airway narrowing and inhaled medicine' };
+const INTRO = { T1D: 'A virtual participant wears a glucose sensor and an insulin pump. Every 5 simulated minutes the sensor sends a reading and the pump decides how much insulin to give.',
+  HTN: 'A virtual participant wears a blood-pressure watch that measures every 30 minutes, day and night. The study tablet is taken at 08:00.',
+  AFIB: 'A virtual participant wears a chest ECG patch that records every heartbeat. The patch spots atrial fibrillation episodes and their triggers.',
+  ASTHMA: 'A virtual participant uses a twice-daily controller inhaler and a smart rescue inhaler that logs every puff.' };
+function setTrial(id, quiet) {
+  trial = id; TR = TRIALS[id]; U = UI[id]; cfg = CFG[id];
+  for (const b of menu.children) b.setAttribute('aria-checked', b.dataset.v === id);
+  $('trialName').textContent = `${TR.code} · ${TR.name}`; $('trialDrug').textContent = TR.drug;
+  $('epTitle').textContent = /week/.test(TR.endpoint.name) ? TR.endpoint.name : `${TR.endpoint.name} over 7 days`; $('epFoot').textContent = TR.endpoint.foot; $('safLabel').textContent = TR.safety.name;
+  $('helpInside').textContent = INSIDE[id]; $('helpIntro').textContent = INTRO[id];
+  $('strip').hidden = !U.strip;
+  let switched = false;
+  if (!TR.ages.includes(profile)) { profile = 'adult'; switched = true; }
+  buildScenario(); syncInputs(); beats.length = 0; lastTick = -1;
+  for (const d of Object.values(chips)) { d._on = false; d.style.display = 'none'; }
+  recompute();
+  updatePanel(Math.floor(simT));
+  const done = () => { applyTrial3D(); updateCams(); setCam(view === 'xray' ? 'body' : camKey === 'wide' ? 'wide' : 'patient'); };
+  if (switched && P) loadParticipant(profile).then(done); else done();
+  if (!quiet) toast(switched ? `${TR.name} trial · adults only, showing the adult participant` : `${TR.name} trial`, false);
+}
+
+/* ---------- other controls ---------- */
+function segm(id, fn) { $(id).addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled || b.getAttribute('aria-pressed') === 'true') return; for (const x of $(id).children) { x.setAttribute('aria-pressed', x === b); if (x.hasAttribute('aria-selected')) x.setAttribute('aria-selected', x === b); } fn(b.dataset.v); }); }
+segm('arm', (v) => { snapshot(); cfg.arm = v; syncInputs(); changed(); });
+segm('prof', async (v) => { profile = v; syncInputs(); recompute(false); await loadParticipant(v); });
+segm('view', (v) => { view = v; applyView(false); setCam(v === 'xray' ? 'body' : 'patient'); });
+segm('cam', (v) => setCam(v));
+segm('speed', (v) => { speed = Number(v); });
+segm('tabs', (v) => { $('p-scenario').hidden = v !== 'scenario'; $('p-trial').hidden = v !== 'trial'; if (v === 'trial' && lastR) showCohort(lastR); });
+function setPlaying(p) { playing = p; $('play').setAttribute('aria-label', p ? 'Pause' : 'Play'); $('pi').innerHTML = p ? '<rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/>' : '<path d="M7 3.8v16.4a1 1 0 0 0 1.5.86l13.3-8.2a1 1 0 0 0 0-1.72L8.5 2.94A1 1 0 0 0 7 3.8z"/>'; }
+$('play').addEventListener('click', () => setPlaying(!playing));
+[0, 1].forEach((i) => $('ev' + i).addEventListener('click', () => { const ev = U.events[i], t = Math.floor(simT) + 1; snapshot(); EVENTS[trial].push(ev.make(t)); PRESET[trial] = 'custom'; syncInputs(); recompute(); toast(ev.toast(t), true); if (ev.id === 'puff' && P) startPuff(); }));
+$('reset').addEventListener('click', () => { snapshot(); Object.assign(cfg, TR.defaults); EVENTS[trial] = []; PRESET[trial] = 'typical'; syncInputs(); recompute(); toast('Protocol defaults restored', true); });
+$('helpBtn').addEventListener('click', () => $('help').showModal());
+addEventListener('keydown', (e) => {
+  if (e.target.closest('input,dialog,.menu') && e.target.type !== 'range') return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if (e.target.type === 'range') return;
+  if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+  else if (/^[1-3]$/.test(e.key) && !e.metaKey && !e.ctrlKey) setTrial(ORDER[+e.key - 1]);
+  else if (e.key.toLowerCase() === 'v') $('view').querySelector(`[data-v=${view === 'room' ? 'xray' : 'room'}]`).click();
+  else if (e.key === 'ArrowRight') { simT = Math.min(1439, simT + 15); lastTick = Math.floor(simT / U.readEvery); }
+  else if (e.key === 'ArrowLeft') { simT = Math.max(0, simT - 15); lastTick = Math.floor(simT / U.readEvery); }
+});
+
+/* ---------- start ---------- */
+setTrial('T1D', true); updatePanel(Math.floor(simT)); requestAnimationFrame(frame);
+try {
+  await loadRoom(); await loadParticipant(profile);
+  $('load').style.opacity = 0; setTimeout(() => $('load').style.display = 'none', 600);
+} catch (err) {
+  console.error(err);
+  $('loadmsg').textContent = 'The 3D scene could not load here. The simulation and results still run.';
+  setTimeout(() => { $('load').style.opacity = 0; setTimeout(() => $('load').style.display = 'none', 600); }, 2200);
+}
+window.__vtr = { set simT(v) { simT = v; }, setView: (v) => $('view').querySelector(`[data-v=${v}]`).click(), pause: () => setPlaying(false), tab: (v) => $('tabs').querySelector(`[data-v=${v}]`).click(),
+  cam: (k) => setCam(k, true), puff: () => startPuff(), dbgInh: () => ({ parts: P.dev.Inhaler.map((o) => [nodeName(o), o.visible, o.getWorldPosition(new THREE.Vector3()).toArray().map((v) => +v.toFixed(3)), o.matrixAutoUpdate]), pose: P.inhPose.map((p) => p.p.toArray().map((v) => +v.toFixed(3))) }), puffAt: (x) => { P.puff = { t: x }; tickPuff(0); }, watch: (rot, fx) => { const t = P.watchTex; t.center.set(0.5, 0.5); t.rotation = rot; t.repeat.set(fx, 1); t.needsUpdate = true; }, camAt: (p, t) => { camGoal = null; camera.position.set(...p); controls.target.set(...t); }, trial: (id) => setTrial(id, true) };
+</script>
+</body>
+</html>

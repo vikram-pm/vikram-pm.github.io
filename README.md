@@ -1,6 +1,6 @@
 # Vikram Seenivasan — AI Product Manager portfolio
 
-One-page portfolio with a live 3D sphere field, eight project case studies, demo videos and an AI twin.
+One-page portfolio with a live 3D sphere field, nine project case studies, demo videos and an AI twin.
 
 ```
 index.html                     the whole site (HTML, CSS, JS in one file)

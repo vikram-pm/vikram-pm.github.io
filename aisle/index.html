@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aisle — press-shop CCTV twin</title>
+<meta name="claude:search" content="A forklift-safety app built on real factory CCTV footage: a library of camera clips, the live feed with detected forklift, load and people, a 3D spatial view of the aisle, proximity rings, load height and an event timeline. Polished Apple-style dark interface with translucent sidebar and inspector, like a pro video or Home security app.">
+<style>
+:root{
+  --bg:#000;--mat:rgba(28,28,30,.62);--mat2:rgba(44,44,46,.55);--sep:rgba(255,255,255,.09);--sep2:rgba(255,255,255,.14);
+  --t1:#f5f5f7;--t2:rgba(235,235,245,.62);--t3:rgba(235,235,245,.32);
+  --blue:#0a84ff;--green:#30d158;--orange:#ff9f0a;--red:#ff453a;--yellow:#ffd60a;--teal:#64d2ff;--indigo:#5e5ce6;
+  --sf:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Helvetica,Arial,sans-serif;
+  --sfr:ui-rounded,"SF Pro Rounded",-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;min-width:0}
+html,body{height:100%;background:var(--bg);color:var(--t1);font:13px/1.4 var(--sf);-webkit-font-smoothing:antialiased;overflow:hidden;letter-spacing:-.003em}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#ambient{position:fixed;inset:-10%;width:120%;height:120%;filter:blur(90px) saturate(1.5);opacity:.55;z-index:0;transition:opacity 1s}
+.app{position:relative;z-index:1;display:grid;grid-template-columns:268px minmax(0,1fr) 340px;height:100vh;gap:10px;padding:10px}
+.glass{background:var(--mat);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);border:.5px solid var(--sep2);border-radius:22px;box-shadow:0 30px 80px -30px rgba(0,0,0,.8),inset 0 .5px 0 rgba(255,255,255,.08)}
+/* sidebar */
+.side{display:flex;flex-direction:column;overflow:hidden}
+.lights{display:flex;gap:8px;padding:16px 18px 8px}.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.brand{padding:8px 18px 14px;display:flex;align-items:center;gap:10px}
+.brand .ic{width:30px;height:30px;border-radius:8px;background:linear-gradient(160deg,#ffb340,#ff7a00);display:grid;place-items:center;box-shadow:inset 0 .5px 0 rgba(255,255,255,.5),0 4px 12px -4px #ff9f0a99}
+.brand b{font-size:15px;font-weight:600;letter-spacing:-.01em}.brand span{display:block;font-size:11.5px;color:var(--t2)}
+.sec{padding:14px 18px 6px;font-size:11px;font-weight:600;color:var(--t3)}
+.list{overflow:auto;padding:0 8px 8px;flex:1}
+.clip{display:grid;grid-template-columns:72px 1fr auto;gap:10px;align-items:center;padding:7px 8px;border-radius:12px;width:100%;text-align:left;transition:background .2s}
+.clip:hover{background:rgba(255,255,255,.06)}.clip.on{background:var(--blue)}.clip.on small{color:rgba(255,255,255,.8)}
+.clip img{width:72px;height:40px;object-fit:cover;border-radius:7px;display:block;box-shadow:0 0 0 .5px rgba(255,255,255,.12)}
+.clip b{font-weight:500;font-size:13px;display:block}.clip small{color:var(--t2);font-size:11.5px}
+.dot{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font:600 11px/18px var(--sf);text-align:center}
+.clip.on .dot{background:#fff;color:var(--blue)}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;margin:0 8px;border-radius:10px;color:var(--t1);text-decoration:none;font-size:13px}
+.nav a:hover{background:rgba(255,255,255,.06)}.nav svg{width:18px;height:18px;color:var(--blue)}
+.note{margin:10px 16px 16px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);font-size:11px;color:var(--t2);line-height:1.45}
+/* main */
+.main{display:flex;flex-direction:column;overflow:hidden}
+.bar{display:flex;align-items:center;gap:14px;padding:14px 18px}
+.bar h1{font-size:17px;font-weight:600;letter-spacing:-.015em}.bar p{font-size:12px;color:var(--t2)}
+.live{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:rgba(255,69,58,.16);color:var(--red);font-size:11px;font-weight:600;margin-left:6px;vertical-align:2px}
+.live i{width:6px;height:6px;border-radius:50%;background:var(--red);animation:blink 1.6s infinite}@keyframes blink{50%{opacity:.25}}
+.seg{margin-left:auto;display:flex;background:rgba(118,118,128,.24);border-radius:9px;padding:2px}
+.seg button{padding:4px 12px;border-radius:7px;font-size:12px;font-weight:500;color:var(--t1);transition:.2s}
+.seg button.on{background:#636366;box-shadow:0 3px 8px rgba(0,0,0,.25)}
+.stage{position:relative;margin:0 14px;border-radius:18px;overflow:hidden;background:#0a0a0a;aspect-ratio:16/9;box-shadow:0 0 0 .5px rgba(255,255,255,.1)}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.hud{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(680px,calc(100% - 28px));display:flex;align-items:center;gap:12px;padding:8px 14px 8px 8px;border-radius:999px;
+  background:rgba(30,30,32,.55);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:.5px solid var(--sep2);opacity:.98;transition:opacity .4s}
+.stage:not(:hover) .hud.idle{opacity:0}
+.pp{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.92);color:#000;display:grid;place-items:center;flex:none}
+.pp svg{width:14px;height:14px}
+.tm{font:500 12px var(--sf);font-variant-numeric:tabular-nums;color:var(--t2);flex:none;width:76px}
+.scrub{position:relative;flex:1;height:22px;cursor:pointer}
+.scrub .track{position:absolute;left:0;right:0;top:9px;height:4px;border-radius:2px;background:rgba(255,255,255,.18)}
+.scrub .fill{position:absolute;left:0;top:9px;height:4px;border-radius:2px;background:#fff}
+.scrub .knob{position:absolute;top:4px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#fff;box-shadow:0 1px 6px rgba(0,0,0,.4)}
+.scrub .ev{position:absolute;top:17px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%}
+.rate{font-size:12px;font-weight:600;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.1);flex:none}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:12px 14px 14px}
+.kpi{padding:12px 14px;border-radius:16px;background:var(--mat2)}
+.kpi b{display:block;font:600 24px/1.1 var(--sfr);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kpi b small{font:500 13px var(--sf);color:var(--t2);margin-left:3px}.kpi span{font-size:11.5px;color:var(--t2)}
+.lanes{margin:0 14px 14px;padding:14px 16px 10px;border-radius:16px;background:var(--mat2);position:relative;flex:1;min-height:150px;display:flex;flex-direction:column;gap:12px}
+.lanes h4{font-size:13px;font-weight:600;display:flex;justify-content:space-between}.lanes h4 span{font-weight:500;color:var(--t3);font-size:11.5px}
+.lane{display:grid;grid-template-columns:110px minmax(0,1fr);align-items:center;gap:12px;font-size:12px;color:var(--t2)}
+.lane .tr{position:relative;height:18px;border-radius:9px;background:rgba(255,255,255,.05);cursor:pointer}
+.lane .cap{position:absolute;top:3px;height:12px;border-radius:6px}
+.lanes .ph{position:absolute;top:40px;bottom:30px;width:2px;margin-left:-1px;background:#fff;border-radius:1px;pointer-events:none;box-shadow:0 0 8px rgba(255,255,255,.5)}
+.axis{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;font-size:10.5px;color:var(--t3)}.axis div{display:flex;justify-content:space-between}
+.seg-s{margin:0 0 10px;display:flex}.seg-s button{flex:1;padding:4px 0;font-size:11.5px}
+.legend{display:flex;gap:14px;margin-top:8px;font-size:11px;color:var(--t2)}.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.hidden-tag{margin-left:auto;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(255,69,58,.2);color:var(--red);opacity:0;transition:opacity .25s}
+.hidden-tag.on{opacity:1}
+.ctl{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-bottom:12px;font-size:12px;color:var(--t2)}.ctl b{color:var(--t1);font-weight:600;font-variant-numeric:tabular-nums}
+.ctl input{grid-column:1/3;width:100%;accent-color:var(--blue);height:22px}
+.tgl{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:var(--t2);margin-bottom:12px;cursor:pointer}
+.tgl input{appearance:none;width:42px;height:25px;border-radius:13px;background:rgba(120,120,128,.32);position:relative;transition:.25s;cursor:pointer;flex:none}
+.tgl input::after{content:"";position:absolute;top:2px;left:2px;width:21px;height:21px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(0,0,0,.3);transition:.25s}
+.tgl input:checked{background:var(--green)}.tgl input:checked::after{left:19px}
+.cmp{display:grid;gap:10px;border-top:.5px solid var(--sep);padding-top:12px}
+.cmpr{display:grid;grid-template-columns:1fr;gap:4px;font-size:12px;color:var(--t2)}
+.cmpr .hd{display:flex;justify-content:space-between}.cmpr .hd b{color:var(--t1);font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:3px}.bars div{height:7px;border-radius:4px;transition:width .35s}
+.save{font:600 13px var(--sf);color:var(--green)}
+/* inspector */
+.insp{overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card{border-radius:16px;background:var(--mat2);padding:14px}
+.card h3{font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.card h3 em{margin-left:auto;font-style:normal;font-size:11px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(48,209,88,.18);color:var(--green)}
+.card h3 em.stop{background:rgba(255,255,255,.1);color:var(--t2)}
+.now{display:grid;grid-template-columns:1fr 112px;gap:8px;align-items:center}
+.big{font:600 46px/1 var(--sfr);font-variant-numeric:tabular-nums;letter-spacing:-.03em}.big small{font:500 15px var(--sf);color:var(--t2);margin-left:4px}
+.sub{font-size:12px;color:var(--t2);margin-top:4px}
+.ring{position:relative;width:112px;height:112px}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring .lbl{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.ring .lbl b{font:600 22px/1 var(--sfr);font-variant-numeric:tabular-nums}.ring .lbl span{display:block;font-size:10.5px;color:var(--t2);margin-top:2px}
+#spark{width:100%;height:44px;display:block;margin-top:10px}
+.bar2{height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden;margin:8px 0 6px}.bar2 i{display:block;height:100%;border-radius:4px;background:var(--green);transition:width .3s,background .3s}
+.row{display:flex;justify-content:space-between;font-size:12px;color:var(--t2)}.row b{color:var(--t1);font-weight:600;font-variant-numeric:tabular-nums}
+#spatial{width:100%;aspect-ratio:4/3;display:block;border-radius:12px;background:#0c0c0e}
+.evs{list-style:none;display:flex;flex-direction:column}
+.evs li{display:grid;grid-template-columns:14px 1fr auto;gap:10px;align-items:center;padding:8px 6px;border-radius:10px;cursor:pointer;color:var(--t2);transition:.15s}
+.evs li+li{border-top:.5px solid var(--sep)}.evs li:hover{background:rgba(255,255,255,.05)}
+.evs li.past{color:var(--t1)}.evs li i{width:8px;height:8px;border-radius:50%;background:var(--t3)}
+.evs .near i{background:var(--red)}.evs .move i{background:var(--green)}.evs .load i{background:var(--orange)}
+.evs time{font:500 11.5px var(--sf);font-variant-numeric:tabular-nums;color:var(--t3)}
+.empty{font-size:12px;color:var(--t3);padding:6px}
+@media (max-width:1180px){.app{grid-template-columns:220px minmax(0,1fr)}.insp{grid-column:1/3}html,body{overflow:auto}.app{height:auto}}
+@media (max-width:760px){.app{grid-template-columns:1fr}.side,.insp{grid-column:1}.strip{grid-template-columns:repeat(2,1fr)}.list{max-height:260px}}
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+</head>
+<body>
+<canvas id="ambient" width="64" height="36"></canvas>
+<div class="app">
+  <aside class="side glass">
+    <div class="lights"><i></i><i></i><i></i></div>
+    <div class="brand"><span class="ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><path d="M4 18V7h7l3 5h4v6"/><circle cx="8" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/><path d="M20 4v14"/></svg></span>
+      <div><b>Aisle</b><span>Press shop · Cam 03</span></div></div>
+    <div class="sec">Recordings</div>
+    <div class="list" id="clips"></div>
+    <div class="sec">Simulations</div>
+    <nav class="nav">
+      <a href="dock.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 9l9-5 9 5v11H3z"/><path d="M8 20v-6h8v6"/></svg>Dock twin · benchmark</a>
+      <a href="incident.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>Incident replay · CGI</a>
+    </nav>
+    <p class="note">Real CCTV. Forklift &amp; load from a background model of the empty aisle; people from YOLO11s. Distances use an approximate floor scale (±15%) until the camera is calibrated from labelled keypoints.</p>
+  </aside>
+
+  <main class="main glass">
+    <div class="bar">
+      <div><h1 id="title">Recording</h1><p id="meta">—</p></div>
+      <div class="seg" id="seg"><button class="on" data-o="all">Overlays</button><button data-o="paths">Paths</button><button data-o="clean">Clean</button></div>
+    </div>
+    <div class="stage" id="stage">
+      <video id="video" muted playsinline preload="auto"></video>
+      <canvas id="ov"></canvas>
+      <div class="hud" id="hud">
+        <button class="pp" id="pp" aria-label="Play"><svg viewBox="0 0 24 24" fill="currentColor" id="ppi"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+        <span class="tm" id="tm">0:00 / 0:00</span>
+        <div class="scrub" id="scrub"><div class="track"></div><div class="fill" id="fill"></div><div class="knob" id="knob"></div></div>
+        <button class="rate" id="rate">1×</button>
+      </div>
+    </div>
+    <div class="strip" id="strip"></div>
+    <div class="lanes" id="lanes"></div>
+  </main>
+
+  <aside class="insp glass">
+    <div class="card">
+      <h3>Forklift FL-07 <em id="state">Moving</em></h3>
+      <div class="now">
+        <div><div class="big" id="spd">0.0<small>m/s</small></div><div class="sub" id="spdSub">—</div></div>
+        <div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="12"/><circle id="arc" cx="60" cy="60" r="50" fill="none" stroke="#30d158" stroke-width="12" stroke-linecap="round" stroke-dasharray="314.16" stroke-dashoffset="314.16"/></svg>
+          <div class="lbl"><div><b id="gap">—</b><span>nearest person</span></div></div></div>
+      </div>
+      <canvas id="spark"></canvas>
+    </div>
+    <div class="card">
+      <h3>Load</h3>
+      <div class="row"><span>Stack height</span><b id="ldh">—</b></div>
+      <div class="bar2"><i id="ldbar" style="width:0"></i></div>
+      <div class="row"><span>Forward view</span><b id="ldv">—</b></div>
+    </div>
+    <div class="card">
+      <h3>Spatial <span class="hidden-tag" id="hidTag">Person hidden from driver</span></h3>
+      <div class="seg seg-s" id="views"><button class="on" data-v="orbit">Orbit</button><button data-v="driver">Driver</button><button data-v="ped">Worker</button><button data-v="top">Top</button><button data-v="cctv">CCTV</button></div>
+      <canvas id="spatial"></canvas>
+      <div class="legend"><span><i style="background:rgba(255,69,58,.55)"></i>Driver blind zone</span><span><i style="background:rgba(255,159,10,.55)"></i>Stopping distance</span></div>
+    </div>
+    <div class="card prevent">
+      <h3>Prevent <em class="stop">What-if · all 9 passes</em></h3>
+      <label class="ctl"><span>Speed limit</span><b id="limV">Off</b><input type="range" id="lim" min="0.6" max="2.6" step="0.1" value="2.6"></label>
+      <label class="ctl"><span>Max stack</span><b id="stkV">As recorded</b><input type="range" id="stk" min="1" max="4" step="1" value="4"></label>
+      <label class="tgl"><span>Reverse when load blocks view</span><input type="checkbox" id="rev"></label>
+      <div class="cmp" id="cmp"></div>
+    </div>
+    <div class="card">
+      <h3>Events</h3>
+      <ol class="evs" id="evs"></ol>
+    </div>
+  </aside>
+</div>
+<script type="module" src="floor.js"></script>
+</body>
+</html>

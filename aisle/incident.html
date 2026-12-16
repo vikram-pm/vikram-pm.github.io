@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Twin — Incident replay: load shift near a pedestrian</title>
+<meta name="claude:search" content="Incident replay for a press-shop digital twin: a forklift brakes hard, its top steel stillage falls, and a worker recoils 1.8 m away. Annotated CCTV with detection boxes and live distances beside a synced, animated 3D reconstruction, with risk timeline and event log. Dark control-room style, like a safety investigation tool.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/800.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/600.css">
+<link rel="stylesheet" href="style.css">
+<style>
+.inc .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 330px}
+.risk{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel);transition:.25s}
+.risk b{font:800 20px var(--sans);letter-spacing:-.01em}.risk span{font:11px var(--mono);color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+.risk i{width:12px;height:12px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px #32d74b22}
+.risk.med i{background:var(--amber);box-shadow:0 0 0 4px #ffc21a33}.risk.med b{color:var(--amber)}
+.risk.high{background:#ff453a1a;border-color:#ff453a88}.risk.high i{background:var(--red);box-shadow:0 0 14px var(--red);animation:pulse 1s infinite}.risk.high b{color:var(--red)}
+.gauges{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.g b{display:block;font:600 22px/1.1 var(--sans);font-variant-numeric:tabular-nums}.g b small{font-size:12px;color:var(--ink2);font-weight:400;margin-left:2px}
+.g span{font:10.5px var(--mono);color:var(--ink3);text-transform:uppercase;letter-spacing:.05em}
+.g.bad b{color:var(--red)}.g.warn b{color:var(--amber)}
+.back{font:12px var(--mono);color:var(--ink2);text-decoration:none;border:1px solid var(--line2);padding:6px 12px;border-radius:999px}
+.back:hover{color:#111;background:var(--amber);border-color:var(--amber)}
+.find{padding:12px 14px;font-size:13px;color:var(--ink2);display:grid;gap:8px}
+.find p b{color:var(--ink)}
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body class="inc">
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div><h1>Incident replay · Press shop, aisle 3</h1><p>Load shift during hard braking — reconstructed from one CCTV camera</p></div>
+  </div>
+  <nav class="tabs"><a class="tab" href="index.html">Real footage</a><a class="tab" href="dock.html">Dock twin</a><span class="tab on">Incident replay</span></nav>
+  <div class="status"><span class="dot"></span><span>CGI simulation · ground-truth labels</span></div>
+</header>
+
+<main class="grid">
+  <section class="panel cam">
+    <div class="ph"><span>Cam 07 / Annotated</span><span class="ph-r">1280×720 · 25 fps</span></div>
+    <div class="stage" id="camStage">
+      <video id="video" muted playsinline preload="auto"></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="pf">
+      <label class="sw"><input type="checkbox" id="tgBox" checked><span>Detections</span></label>
+      <label class="sw"><input type="checkbox" id="tgDist" checked><span>Distances</span></label>
+      <label class="sw"><input type="checkbox" id="tgZone" checked><span>Danger zone</span></label>
+    </div>
+  </section>
+
+  <section class="panel twin">
+    <div class="ph"><span>Reconstruction / m</span><span class="ph-r"><button class="chip on" id="vOrbit">Orbit</button><button class="chip" id="vSide">Side</button><button class="chip" id="vCam">Camera</button></span></div>
+    <div class="stage" id="twinStage"><canvas id="twin"></canvas><div class="loading" id="loading">Loading animated scene…</div></div>
+  </section>
+
+  <aside class="rail">
+    <div class="risk" id="risk"><i></i><div><b id="riskTxt">Low</b><br><span>Risk now</span></div></div>
+    <div class="gauges">
+      <div class="g" id="gFk"><b>–</b><span>Person ↔ forklift</span></div>
+      <div class="g" id="gLd"><b>–</b><span>Person ↔ load</span></div>
+      <div class="g" id="gSp"><b>–</b><span>Forklift speed</span></div>
+      <div class="g" id="gTl"><b>–</b><span>Load tilt</span></div>
+    </div>
+    <div class="panel card grow"><div class="ph"><span>Event log</span><span class="ph-r">click to jump</span></div><ol class="events" id="events"></ol></div>
+    <div class="panel card"><div class="ph"><span>Findings</span></div>
+      <div class="find">
+        <p><b>Root cause:</b> load carried at 0.65 m (limit 0.15 m) at 2.8 m/s, top stillage not seated in the stacking cups.</p>
+        <p><b>Trigger:</b> hard stop for a pedestrian entering the aisle from the press station.</p>
+        <p><b>Outcome:</b> stillage came to rest <b id="fGap">1.8 m</b> from the worker. No contact.</p>
+        <p><b>Action:</b> enforce travel height + 1.5 m/s aisle limit via the twin; alert on unseated loads.</p>
+      </div>
+    </div>
+  </aside>
+
+  <section class="panel timeline">
+    <div class="transport">
+      <button id="play" class="play" aria-label="Play">▶</button>
+      <div class="rates"><button data-r="0.25">¼×</button><button data-r="0.5">½×</button><button data-r="1" class="on">1×</button></div>
+      <span class="tl-legend"><i class="lg red"></i>Person ↔ load (m) <i class="lg amber"></i>Person ↔ forklift (m) <i class="lg green"></i>Speed (m/s)</span>
+    </div>
+    <canvas id="chart"></canvas>
+  </section>
+</main>
+<script type="module" src="incident.js"></script>
+</body>
+</html>

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock Twin — one CCTV camera, a live 3D loading dock</title>
+<meta name="claude:search" content="A warehouse loading-dock digital twin built from a single CCTV camera. Play the camera feed with live forklift and pallet keypoints, a calibrated 3D reconstruction, speed and jitter charts, bay status, a near-miss event log, a four-step pipeline explainer and an OpenUSD stage view. Dark control-room dashboard, similar to Rerun or computer-vision demo players.">
+<meta name="description" content="A digital twin of a warehouse loading dock reconstructed live from a single CCTV camera: lens calibration, floor homography, keypoint detection, 3D pose fitting, α-β filtering, OpenUSD.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/schibsted-grotesk@5.1.0/800.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/jetbrains-mono@5.1.0/600.css">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <div>
+      <h1>Dock Twin</h1>
+      <p>One CCTV camera → a live, measurable 3D loading dock</p>
+    </div>
+  </div>
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-view="live" role="tab">Live twin</button>
+    <button class="tab" data-view="how" role="tab">How it works</button>
+    <button class="tab" data-view="usd" role="tab">OpenUSD</button>
+    <a class="tab" href="incident.html">Incident replay</a>
+    <a class="tab" href="index.html">Real footage</a>
+  </nav>
+  <div class="status"><span class="dot"></span><span id="srcLabel">pipeline</span></div>
+</header>
+
+<main class="grid">
+  <!-- CCTV feed + live overlay -->
+  <section class="panel cam" id="camPanel">
+    <div class="ph"><span>Dock 02 / Keypoints</span><span class="ph-r" id="camMeta">1280×720 · 30 fps</span></div>
+    <div class="stage" id="camStage">
+      <video id="video" muted playsinline preload="auto" poster="media/poster.jpg"></video>
+      <canvas id="ghost" class="ghost"></canvas>
+      <canvas id="overlay"></canvas>
+      <div class="nofeed" id="nofeed">CCTV clip rendering — twin runs on pipeline data</div>
+    </div>
+    <div class="pf">
+      <label class="sw"><input type="checkbox" id="tgKp" checked><span>Keypoints</span></label>
+      <label class="sw"><input type="checkbox" id="tgFit" checked><span>Model fit</span></label>
+      <label class="sw"><input type="checkbox" id="tgBays" checked><span>Bays</span></label>
+      <label class="ghostctl">Twin ghost<input type="range" id="ghostAmt" min="0" max="100" value="0"></label>
+    </div>
+  </section>
+
+  <!-- 3D reconstruction -->
+  <section class="panel twin">
+    <div class="ph"><span>Reconstruction / m</span><span class="ph-r"><button class="chip" id="viewOrbit">Orbit</button><button class="chip" id="viewTop">Plan</button><button class="chip" id="viewCctv">CCTV pose</button></span></div>
+    <div class="stage" id="twinStage"><canvas id="twin"></canvas><div class="loading" id="loading">Loading twin…</div></div>
+  </section>
+
+  <!-- telemetry rail -->
+  <aside class="rail">
+    <div class="kpis" id="kpis"></div>
+    <div class="panel card">
+      <div class="ph"><span>Bays</span><span class="ph-r" id="clock">00:00.0</span></div>
+      <ul class="bays" id="bays"></ul>
+    </div>
+    <div class="panel card grow">
+      <div class="ph"><span>Event log</span><span class="ph-r">click to jump</span></div>
+      <ol class="events" id="events"></ol>
+    </div>
+    <div class="panel card">
+      <div class="ph"><span>Accuracy vs ground truth</span></div>
+      <dl class="acc" id="acc"></dl>
+    </div>
+  </aside>
+
+  <!-- timeline -->
+  <section class="panel timeline">
+    <div class="transport">
+      <button id="play" class="play" aria-label="Play">▶</button>
+      <div class="rates"><button data-r="0.5">½×</button><button data-r="1" class="on">1×</button><button data-r="2">2×</button></div>
+      <span class="tl-legend"><i class="lg amber"></i>Forklift speed · m/s <i class="lg red"></i>Yaw Δ raw <i class="lg green"></i>α-β filtered</span>
+    </div>
+    <canvas id="chart"></canvas>
+  </section>
+</main>
+
+<!-- How it works -->
+<div class="sheet" id="how" hidden>
+  <div class="sheet-in">
+    <button class="close" data-close>×</button>
+    <div class="steps-nav" id="stepsNav"></div>
+    <div class="step">
+      <div class="step-copy">
+        <p class="step-no" id="stepNo">01 / 04</p>
+        <h2 id="stepTitle">Lens correction</h2>
+        <p id="stepBody"></p>
+        <div class="step-ctl" id="stepCtl"></div>
+        <p class="step-note" id="stepNote"></p>
+      </div>
+      <canvas id="stepCanvas" width="1280" height="720"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- OpenUSD -->
+<div class="sheet" id="usd" hidden>
+  <div class="sheet-in usd">
+    <button class="close" data-close>×</button>
+    <div class="usd-copy">
+      <p class="step-no">OPENUSD</p>
+      <h2>The twin is a USD stage</h2>
+      <p>The dock is authored once as static prims; everything the camera sees each frame is written as <em>time samples</em> on the actors' transforms, with bay status and events as custom attributes. Any USD tool — Omniverse, usdview, Blender — can replay, query or re-light the shift.</p>
+      <a class="btn" id="usdDl" href="usd/dock_twin.usda" download>Download dock_twin.usda</a>
+    </div>
+    <pre class="usd-tree" id="usdTree"></pre>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
